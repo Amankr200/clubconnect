@@ -15,6 +15,7 @@ export default function AddUserModal({
   onClose,
   token,
   onCoordinatorCreated,
+  allowedRoles = ROLES.map(([value]) => value),
 }) {
   const [societies, setSocieties] = useState([]);
   const [form, setForm] = useState({
@@ -174,7 +175,7 @@ export default function AddUserModal({
             disabled={isSubmitting}
           >
             <option value="">Select a role</option>
-            {ROLES.map(([value, label]) => (
+            {ROLES.filter(([value]) => allowedRoles.includes(value)).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

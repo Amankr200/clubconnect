@@ -24,6 +24,7 @@ export default function UserManagementModal({
   onClose,
   token,
   currentUserId,
+  allowedRoles = ROLES.map(([value]) => value),
 }) {
   const [users, setUsers] = useState([]);
   const [societies, setSocieties] = useState([]);
@@ -45,7 +46,7 @@ export default function UserManagementModal({
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.message || "Failed to load users.");
-      setUsers(data.users || []);
+      setUsers((data.users || []).filter((user) => allowedRoles.includes(user.role)));
     } catch (error) {
       setErrorMsg(error.message);
     } finally {
@@ -220,7 +221,7 @@ export default function UserManagementModal({
                   setForm({ ...form, role: event.target.value })
                 }
               >
-                {ROLES.map(([value, label]) => (
+                {ROLES.filter(([value]) => allowedRoles.includes(value)).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>

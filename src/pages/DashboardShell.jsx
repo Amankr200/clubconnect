@@ -30,6 +30,13 @@ export default function DashboardShell({ onNavigateHome }) {
   const [isAddSocietyModalOpen, setIsAddSocietyModalOpen] = useState(false);
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
   const [isUserManagementModalOpen, setIsUserManagementModalOpen] = useState(false);
+  const manageableUserRoles = user?.role === 'admin'
+    ? ['admin', 'student_coordinator', 'faculty_coordinator', 'hod', 'principal', 'dean']
+    : ['hod', 'dean', 'principal'].includes(user?.role)
+      ? ['student_coordinator', 'faculty_coordinator']
+      : user?.role === 'faculty_coordinator'
+        ? ['student_coordinator']
+        : [];
 
   // Shared Data States
   const [inbox, setInbox] = useState([]);
@@ -787,6 +794,12 @@ export default function DashboardShell({ onNavigateHome }) {
 
           {user?.role === 'faculty_coordinator' && (
             <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
               <button className={`dash-tab-btn ${activeTab === 'approvals' ? 'active' : ''}`} onClick={() => setActiveTab('approvals')}>
                 📋 Pending Approvals ({inbox.filter((b) => b.currentReviewerRole === 'faculty_coordinator').length})
               </button>
@@ -813,6 +826,12 @@ export default function DashboardShell({ onNavigateHome }) {
 
           {user?.role === 'hod' && (
             <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
               <button className={`dash-tab-btn ${activeTab === 'dept_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('dept_approvals')}>
                 📋 Department Approvals
               </button>
@@ -830,6 +849,12 @@ export default function DashboardShell({ onNavigateHome }) {
 
           {user?.role === 'principal' && (
             <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
               <button className={`dash-tab-btn ${activeTab === 'final_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('final_approvals')}>
                 🎓 Final Approvals Queue ({inbox.filter((b) => b.currentReviewerRole === 'principal').length})
               </button>
@@ -842,6 +867,12 @@ export default function DashboardShell({ onNavigateHome }) {
           {/* ── Dean Tabs ── */}
           {user?.role === 'dean' && (
             <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
               <button className={`dash-tab-btn ${activeTab === 'dean_overview' ? 'active' : ''}`} onClick={() => setActiveTab('dean_overview')}>
                 📋 Dean Overview
               </button>
@@ -2089,6 +2120,7 @@ export default function DashboardShell({ onNavigateHome }) {
       <AddUserModal
         isOpen={isAddUserModalOpen}
         token={token}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsAddUserModalOpen(false)}
       />
 
@@ -2096,6 +2128,7 @@ export default function DashboardShell({ onNavigateHome }) {
         isOpen={isUserManagementModalOpen}
         token={token}
         currentUserId={user?.id}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsUserManagementModalOpen(false)}
       />
     </div>

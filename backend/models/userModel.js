@@ -37,10 +37,14 @@ async function findById(id) {
 async function createUser({ name, email, passwordHash, role, department = '', societyId = null }) {
   const result = await db.query(
     `INSERT INTO users (name, email, password_hash, role, department, society_id, parent)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     SELECT $1, $2, $3, $4, $5, $6,
+       CASE WHEN $4 = 'faculty_coordinator' THEN (
+         SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
+         FROM users
+         WHERE role = 'principal'
+       ) ELSE NULL END
      RETURNING *`,
-    [name, email.toLowerCase().trim(), passwordHash, role, department, societyId,
-      role === 'faculty_coordinator' ? JSON.stringify('principal') : null]
+    [name, email.toLowerCase().trim(), passwordHash, role, department, societyId]
   );
   return formatUser(result.rows[0]);
 }
@@ -59,12 +63,16 @@ async function updateUser(id, { name, email, passwordHash, role, department = ''
          role = $4,
          department = $5,
          society_id = $6,
-         parent = $7,
+         parent = CASE WHEN $4 = 'faculty_coordinator' THEN (
+           SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
+           FROM users
+           WHERE role = 'principal'
+         ) ELSE NULL END,
          updated_at = NOW()
-     WHERE id = $8
+     WHERE id = $7
      RETURNING *`,
     [name, email.toLowerCase().trim(), passwordHash, role, department, societyId,
-      role === 'faculty_coordinator' ? JSON.stringify('principal') : null, id]
+      id]
   );
   return formatUser(result.rows[0]);
 }
