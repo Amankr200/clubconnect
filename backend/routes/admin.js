@@ -57,6 +57,7 @@ function getUserPayload(user) {
     email: user.email,
     role: user.role,
     department: user.department,
+    parent: user.parent,
     societyId: user.societyId,
   };
 }

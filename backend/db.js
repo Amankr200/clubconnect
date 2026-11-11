@@ -30,6 +30,7 @@ async function initDb() {
         password_hash VARCHAR(255) NOT NULL,
         role VARCHAR(50) NOT NULL,
         department VARCHAR(100) DEFAULT '',
+        parent JSONB DEFAULT NULL,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
@@ -54,6 +55,10 @@ async function initDb() {
     await client.query(`
       ALTER TABLE users
       ADD COLUMN IF NOT EXISTS society_id INTEGER REFERENCES societies(id) ON DELETE SET NULL;
+    `);
+    await client.query(`
+      ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS parent JSONB DEFAULT NULL;
     `);
 
     await client.query(`
@@ -166,6 +171,11 @@ async function initDb() {
       'utf8'
     );
     await client.query(attendanceMigration);
+    const userParentMigration = fs.readFileSync(
+      path.join(__dirname, 'migrations', '005_user_parent.sql'),
+      'utf8'
+    );
+    await client.query(userParentMigration);
     console.log('✅ All PostgreSQL database schemas verified');
   } finally {
     client.release();
