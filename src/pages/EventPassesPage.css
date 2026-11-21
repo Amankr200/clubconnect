@@ -27,13 +27,46 @@
 
 .event-pass-list {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
 .event-pass-row {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  justify-content: initial;
+  min-width: 0;
   padding: 1rem;
   border-radius: 6px;
+}
+
+.event-pass-row > div {
+  min-width: 0;
+}
+
+.event-pass-row h2,
+.event-pass-row p {
+  overflow-wrap: anywhere;
+}
+
+.event-pass-row .event-pass-status {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.event-pass-row .btn-action-primary {
+  grid-column: 1 / -1;
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+@media (max-width: 1050px) {
+  .event-pass-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .event-pass-row h2 {
@@ -114,14 +147,23 @@
   font-weight: 700;
 }
 
-@media (max-width: 600px) {
-  .event-pass-heading,
-  .event-pass-row {
+@media (max-width: 650px) {
+  .event-pass-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event-pass-heading {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .event-pass-row button {
+  .event-pass-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event-pass-row .event-pass-status,
+  .event-pass-row .btn-action-primary {
+    grid-column: 1;
     width: 100%;
   }
 }

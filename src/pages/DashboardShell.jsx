@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Info, MessageSquarePlus, SquareX } from 'lucide-react';
 import { useAuth, ROLE_META } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import clubConnectLogo from '../assets/clubconnectlogo.png';
@@ -18,6 +19,55 @@ import AddUserModal from '../components/AddUserModal.jsx';
 import UserManagementModal from '../components/UserManagementModal.jsx';
 import { CertificateManagementPage, MyCertificatesPage } from './CertificatePages.jsx';
 import './DashboardShell.css';
+
+function IconAction({ label, tooltip, icon: Icon, onClick, disabled = false }) {
+  const [touchTooltip, setTouchTooltip] = useState(false);
+  const pressTimer = useRef(null);
+
+  const clearPress = () => {
+    if (pressTimer.current) window.clearTimeout(pressTimer.current);
+  };
+
+  const onPointerDown = (event) => {
+    if (event.pointerType !== 'touch') return;
+    clearPress();
+    pressTimer.current = window.setTimeout(() => setTouchTooltip(true), 450);
+  };
+
+  const onPointerUp = () => {
+    clearPress();
+  };
+
+  return (
+    <span
+      className={`registered-action-tooltip ${touchTooltip ? 'is-touch-visible' : ''}`}
+      onPointerLeave={() => setTouchTooltip(false)}
+      onPointerCancel={() => setTouchTooltip(false)}
+    >
+      <button
+        className="registered-action-button"
+        type="button"
+        aria-label={tooltip}
+        title={tooltip}
+        disabled={disabled}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onBlur={() => setTouchTooltip(false)}
+        onClick={disabled ? undefined : onClick}
+      >
+        <Icon size={18} strokeWidth={2} aria-hidden="true" />
+      </button>
+      <span className="registered-action-tooltip-label" role="tooltip">{tooltip}</span>
+    </span>
+  );
+}
+
+function getStudentAttendanceLabel(status) {
+  if (status === 'PRESENT') return 'Present';
+  if (status === 'ATTENDANCE_WINDOW_CLOSED') return 'Absent';
+  return 'Attendance Pending';
+}
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -2246,7 +2296,7 @@ export default function DashboardShell({ onNavigateHome }) {
               <h2 className="dash-card-title">My Registered Events</h2>
               <p className="dash-card-subtitle">Events you are currently registered for.</p>
               {registrationError && <p role="alert" className="form-error">{registrationError}</p>}
-              <div className="dash-table-wrapper">
+              <div className="dash-table-wrapper registered-events-table">
                 <table className="dash-table">
                   <thead>
                     <tr>
@@ -2265,40 +2315,51 @@ export default function DashboardShell({ onNavigateHome }) {
                         <td>{registration.date}</td>
                         <td>{registration.venue}</td>
                         <td>{registration.registrationStatus}</td>
-                        <td>{registration.attendanceStatus === 'PRESENT'
-                          ? 'Present'
-                          : registration.attendanceStatus === 'ATTENDANCE_WINDOW_CLOSED'
-                            ? 'Attendance Window Closed'
-                            : 'Attendance Pending'}</td>
+                        <td>{getStudentAttendanceLabel(registration.attendanceStatus)}</td>
                         <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                            <button className="btn-outline" type="button" onClick={() => setSelectedRegisteredEvent(registration)}>View Details</button>
-                            {registration.registrationStatus === 'REGISTERED' && (
-                              <button className="btn-outline" type="button" onClick={() => handleCancelEventRegistration(registration)}>Cancel</button>
-                            )}
-                            {(() => {
-                              const feedbackStatus = feedbackByEventId[registration.eventId];
-                              const statusText = feedbackStatus?.feedbackStatus || 'NOT_ELIGIBLE';
-                              const label = statusText === 'SUBMITTED'
-                                ? 'View Feedback'
-                                : statusText === 'FEEDBACK_PENDING' && feedbackStatus?.canSubmitFeedback
-                                  ? 'Submit Feedback'
-                                  : statusText === 'EXPIRED'
-                                    ? 'Feedback Expired'
-                                    : 'Not Eligible';
-                              const disabled = !feedbackStatus || !feedbackStatus.canSubmitFeedback && statusText !== 'SUBMITTED';
-                              return (
-                                <button
-                                  className="btn-outline"
-                                  type="button"
-                                  disabled={disabled}
-                                  onClick={() => openFeedbackForm(registration)}
-                                >
-                                  {label}
-                                </button>
-                              );
-                            })()}
-                          </div>
+                          {(() => {
+                            const attendanceMarked = registration.attendanceStatus === 'PRESENT';
+                            const feedbackStatus = feedbackByEventId[registration.eventId];
+                            const submitted = feedbackStatus?.feedbackStatus === 'SUBMITTED';
+                            const expired = feedbackStatus?.feedbackStatus === 'EXPIRED';
+                            const feedbackDisabled = !attendanceMarked || submitted || expired || !feedbackStatus?.canSubmitFeedback;
+                            const feedbackTooltip = submitted
+                              ? 'Feedback already submitted'
+                              : expired
+                                ? 'Feedback window expired'
+                                : feedbackStatus?.feedbackStatus === 'FEEDBACK_PENDING'
+                                  ? 'Feedback not available yet'
+                                  : 'Submit Feedback';
+                            return (
+                              <div className="registered-action-row">
+                                <IconAction
+                                  label="View Details"
+                                  tooltip="View Details"
+                                  icon={Info}
+                                  onClick={() => setSelectedRegisteredEvent(registration)}
+                                />
+                                {attendanceMarked ? (
+                                  <IconAction
+                                    label="Submit Feedback"
+                                    tooltip={feedbackTooltip}
+                                    icon={MessageSquarePlus}
+                                    disabled={feedbackDisabled}
+                                    onClick={() => openFeedbackForm(registration)}
+                                  />
+                                ) : (
+                                  registration.registrationStatus === 'REGISTERED'
+                                    && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED' && (
+                                    <IconAction
+                                      label="Cancel Registration"
+                                      tooltip="Cancel Registration"
+                                      icon={SquareX}
+                                      onClick={() => handleCancelEventRegistration(registration)}
+                                    />
+                                  )
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     )) : (
@@ -2306,6 +2367,46 @@ export default function DashboardShell({ onNavigateHome }) {
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="registered-events-mobile" aria-label="My registered events">
+                {activeEventRegistrations.length ? activeEventRegistrations.map((registration) => {
+                  const attendanceMarked = registration.attendanceStatus === 'PRESENT';
+                  const feedbackStatus = feedbackByEventId[registration.eventId];
+                  const submitted = feedbackStatus?.feedbackStatus === 'SUBMITTED';
+                  const expired = feedbackStatus?.feedbackStatus === 'EXPIRED';
+                  const feedbackDisabled = !attendanceMarked || submitted || expired || !feedbackStatus?.canSubmitFeedback;
+                  const feedbackTooltip = submitted
+                    ? 'Feedback already submitted'
+                    : expired
+                      ? 'Feedback window expired'
+                      : feedbackStatus?.feedbackStatus === 'FEEDBACK_PENDING'
+                        ? 'Feedback not available yet'
+                        : 'Submit Feedback';
+                  return (
+                    <article className="registered-event-card" key={registration.id}>
+                      <div className="registered-event-card-heading">
+                        <h3>{registration.title}</h3>
+                        <p>{registration.societyName}</p>
+                      </div>
+                      <dl className="registered-event-card-meta">
+                        <div><dt>Date</dt><dd>{registration.date}</dd></div>
+                        <div><dt>Venue</dt><dd>{registration.venue}</dd></div>
+                        <div><dt>Registration</dt><dd>{registration.registrationStatus}</dd></div>
+                        <div><dt>Attendance</dt><dd>{getStudentAttendanceLabel(registration.attendanceStatus)}</dd></div>
+                      </dl>
+                      <div className="registered-action-row registered-event-card-actions">
+                        <IconAction label="View Details" tooltip="View Details" icon={Info} onClick={() => setSelectedRegisteredEvent(registration)} />
+                        {attendanceMarked ? (
+                          <IconAction label="Submit Feedback" tooltip={feedbackTooltip} icon={MessageSquarePlus} disabled={feedbackDisabled} onClick={() => openFeedbackForm(registration)} />
+                        ) : registration.registrationStatus === 'REGISTERED' && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED' ? (
+                          <IconAction label="Cancel Registration" tooltip="Cancel Registration" icon={SquareX} onClick={() => handleCancelEventRegistration(registration)} />
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                }) : (
+                  <div className="dash-empty-state">You have no active event registrations.</div>
+                )}
               </div>
             </div>
 

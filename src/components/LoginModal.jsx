@@ -1,219 +1,253 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, X } from 'lucide-react';
 import { useAuth, ROLE_META } from '../context/AuthContext';
+import StudentRegistrationModal from './StudentRegistrationModal.jsx';
 import clubConnectLogo from '../assets/clubconnectlogo.png';
 import './LoginModal.css';
 
-const ROLES = [
-  {
-    id:          'admin',
-    label:       'Platform Admin',
-    emoji:       '⚙️',
-    description: 'Manage users, societies, settings & system security',
-    color:       '#EF4444',
-  },
-  {
-    id:          'student_coordinator',
-    label:       'Student Coordinator',
-    emoji:       '🏛️',
-    description: 'Manage society profile, events & member records',
-    color:       '#F59E0B',
-  },
-  {
-    id:          'faculty_coordinator',
-    label:       'Faculty Coordinator',
-    emoji:       '👨‍🏫',
-    description: 'Review events, verify participation & approve certificates',
-    color:       '#10B981',
-  },
-  {
-    id:          'hod',
-    label:       'Head of Department (HOD)',
-    emoji:       '🏫',
-    description: 'Approve department events, assign coordinators & monitor analytics',
-    color:       '#8B5CF6',
-  },
-  {
-    id:          'principal',
-    label:       'Principal',
-    emoji:       '🎓',
-    color:       '#3B82F6',
-    description: 'Overall institutional oversight and final authority',
-    color:       '#3B82F6',
-  },
-  {
-    id:          'dean',
-    label:       'Dean',
-    emoji:       '🎓',
-    color:       '#3B82F6',
-    description: 'Overall institutional oversight',
-    color:       '#3B82F6',
-  },
+const ROLE_IDS = [
+  'principal',
+  'dean',
+  'hod',
+  'faculty_coordinator',
+  'student_coordinator',
+  'student',
+  'admin',
 ];
 
-export default function LoginModal({ onClose, onLoginSuccess }) {
-  const { login } = useAuth();
+const AUTH_ROLES = ROLE_IDS.map((id) => ({
+  id,
+  ...ROLE_META[id],
+  label: id === 'student' ? 'Regular Student' : ROLE_META[id].label,
+}));
 
-  const [step,         setStep]         = useState('role'); // 'role' | 'form'
-  const [selectedRole, setSelectedRole] = useState(null);
-  const [form,         setForm]         = useState({ email: '', password: '' });
-  const [loading,      setLoading]      = useState(false);
-  const [error,        setError]        = useState('');
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export default function LoginModal({ initialRole = 'student', onClose, onLoginSuccess }) {
+  const { login } = useAuth();
+  const [selectedRole, setSelectedRole] = useState(initialRole);
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const modalRef = useRef(null);
+  const showRegistrationRef = useRef(showRegistration);
+  showRegistrationRef.current = showRegistration;
+
+  const selectedRoleData = AUTH_ROLES.find((role) => role.id === selectedRole) || AUTH_ROLES[5];
+  const roleTextColor = ['student', 'student_coordinator', 'faculty_coordinator', 'admin'].includes(selectedRole)
+    ? '#0F172A'
+    : '#FFFFFF';
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    const previouslyFocused = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    const focusFrame = window.requestAnimationFrame(() => {
+      modalRef.current?.querySelector(`[data-role-option="${initialRole}"]`)?.focus();
+    });
+
+    const handleKeyDown = (event) => {
+      if (showRegistrationRef.current) return;
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !modalRef.current) return;
+
+      const focusable = [...modalRef.current.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [initialRole, onClose]);
 
   const handleRoleSelect = (roleId) => {
+    if (loading) return;
     setSelectedRole(roleId);
-    setStep('form');
     setError('');
-
-    // Auto-fill default seeded credentials for easy testing
-    const defaultEmails = {
-      admin: 'admin@bpit.ac.in',
-      student_coordinator: 'student.coord@bpit.ac.in',
-      faculty_coordinator: 'faculty.coord@bpit.ac.in',
-      hod: 'hod@bpit.ac.in',
-      principal: 'principal@bpit.ac.in',
-      dean: 'dean@bpit.ac.in',
-    };
-    const defaultPasswords = {
-      admin: 'Admin@123',
-      student_coordinator: 'Student@123',
-      faculty_coordinator: 'Faculty@123',
-      hod: 'Hod@123',
-      principal: 'Principal@123',
-      dean: 'Dean@123',
-    };
-
-    setForm({
-      email: defaultEmails[roleId] || '',
-      password: defaultPasswords[roleId] || '',
-    });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.email || !form.password) {
-      setError('Please enter your email and password.');
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const email = form.email.trim();
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!form.password) {
+      setError('Enter your password.');
       return;
     }
 
     setLoading(true);
     setError('');
-
     try {
-      const userData = await login(form.email, form.password);
-      onLoginSuccess?.(`Welcome, ${userData.name}! Signed in as ${ROLE_META[userData.role]?.label ?? userData.role} ${ROLE_META[userData.role]?.emoji ?? ''}`);
-    } catch (err) {
-      setError(err.message || 'Login failed. Please try again.');
+      const userData = await login(email, form.password, selectedRole);
+      onLoginSuccess?.(
+        `Welcome, ${userData.name}! Signed in as ${ROLE_META[userData.role]?.label ?? userData.role}`,
+      );
+    } catch (loginError) {
+      setError(loginError.message || 'Sign in failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const selectedRoleData = ROLES.find(r => r.id === selectedRole);
-
   return (
-    <div className="modal-backdrop" onClick={onClose} aria-modal="true" role="dialog" aria-label="Login">
-      <div className="modal-box" onClick={e => e.stopPropagation()}>
-
-        {/* Header */}
-        <div className="modal-header">
-          <div className="modal-logo">
-            <img src={clubConnectLogo} alt="ClubConnect" className="modal-cc-logo-img" />
-            <span className="modal-logo-text">ClubConnect</span>
+    <div
+      className="lp-root lp-auth-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !loading && !showRegistration) onClose();
+      }}
+    >
+      <section
+        ref={modalRef}
+        className="lp-auth-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lp-auth-title"
+        aria-describedby="lp-auth-description"
+        style={{
+          '--auth-role-color': selectedRoleData.color,
+          '--auth-role-text': roleTextColor,
+        }}
+      >
+        <header className="lp-auth-header">
+          <div className="lp-auth-brand">
+            <img src={clubConnectLogo} alt="" />
+            <span>ClubConnect</span>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
+          <button
+            className="lp-auth-close"
+            type="button"
+            onClick={onClose}
+            aria-label="Close sign in"
+            disabled={loading}
+          >
+            <X size={19} />
+          </button>
+        </header>
 
-        {/* ── Step 1: Role selection ── */}
-        {step === 'role' && (
-          <div className="modal-body anim-fade-up">
-            <h2 className="modal-title">Welcome to BPIT ClubConnect</h2>
-            <p className="modal-subtitle">Select your role to continue</p>
-            <div className="role-grid">
-              {ROLES.map(role => (
-                <button
-                  key={role.id}
-                  className="role-card"
-                  onClick={() => handleRoleSelect(role.id)}
-                  id={`role-${role.id}`}
-                  style={{ '--role-color': role.color }}
-                >
-                  <span className="role-emoji">{role.emoji}</span>
-                  <span className="role-label">{role.label}</span>
-                  <span className="role-desc">{role.description}</span>
-                  <span className="role-arrow">→</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <div className="lp-auth-content">
+          <h2 id="lp-auth-title">Welcome to ClubConnect</h2>
+          <p id="lp-auth-description" className="lp-auth-description">
+            Select your role to access your personalized workspace.
+          </p>
 
-        {/* ── Step 2: Login form ── */}
-        {step === 'form' && selectedRoleData && (
-          <div className="modal-body anim-fade-up">
-            <button className="back-btn" onClick={() => { setStep('role'); setError(''); }}>← Back</button>
-
-            <div className="selected-role-badge" style={{ '--role-color': selectedRoleData.color }}>
-              <span>{selectedRoleData.emoji}</span>
-              <span>{selectedRoleData.label}</span>
-            </div>
-
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
-              <div className="form-group">
-                <label htmlFor="auth-email">College Email</label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  placeholder="you@bpit.ac.in"
-                  value={form.email}
-                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                  autoComplete="email"
-                  disabled={loading}
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="auth-password">Password</label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={form.password}
-                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                  autoComplete="current-password"
-                  disabled={loading}
-                />
-              </div>
-
-              {error && (
-                <div className="form-error" role="alert">
-                  <span>⚠️</span> {error}
-                </div>
-              )}
-
+          <div className="lp-auth-role-grid" role="group" aria-label="Choose your role">
+            {AUTH_ROLES.map((role) => (
               <button
-                type="submit"
-                className="submit-btn"
-                id="auth-submit"
-                style={{ '--role-color': selectedRoleData.color }}
+                key={role.id}
+                className={`lp-auth-role${selectedRole === role.id ? ' is-selected' : ''}`}
+                type="button"
+                data-role-option={role.id}
+                aria-pressed={selectedRole === role.id}
+                disabled={loading}
+                onClick={() => handleRoleSelect(role.id)}
+                style={{ '--auth-option-color': role.color }}
+              >
+                <span className="lp-auth-role-emoji" aria-hidden="true">{role.emoji}</span>
+                <span className="lp-auth-role-label">{role.id === 'student' ? 'Regular Student' : role.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <p className="lp-auth-role-description">{selectedRoleData.description}</p>
+
+          <form className="lp-auth-form" onSubmit={handleSubmit} noValidate>
+            <div className="lp-auth-field">
+              <label htmlFor="lp-auth-email">Email Address</label>
+              <input
+                id="lp-auth-email"
+                type="email"
+                placeholder="you@bpit.ac.in"
+                autoComplete="email"
+                value={form.email}
+                onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+                aria-invalid={Boolean(error && (!form.email.trim() || !EMAIL_PATTERN.test(form.email.trim())))}
+                disabled={loading}
+                required
+              />
+            </div>
+
+            <div className="lp-auth-field">
+              <label htmlFor="lp-auth-password">Password</label>
+              <div className="lp-auth-password-wrap">
+                <input
+                  id="lp-auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  value={form.password}
+                  onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                  aria-invalid={Boolean(error && !form.password)}
+                  disabled={loading}
+                  required
+                />
+                <button
+                  className="lp-auth-password-toggle"
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  disabled={loading}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            {error && <p className="lp-auth-error" role="alert">{error}</p>}
+
+            <button className="lp-auth-submit" type="submit" disabled={loading}>
+              {loading ? <><span className="lp-auth-spinner" /> Signing in…</> : 'Sign In'}
+            </button>
+          </form>
+
+          {selectedRole === 'student' && (
+            <p className="lp-auth-register">
+              New Student?{' '}
+              <button
+                type="button"
+                onClick={() => setShowRegistration(true)}
                 disabled={loading}
               >
-                {loading
-                  ? <span className="spinner" />
-                  : `Sign In as ${selectedRoleData.label}`
-                }
+                Create an Account
               </button>
-
-              <a href="#" className="forgot-link" onClick={e => e.preventDefault()}>
-                Forgot password?
-              </a>
-            </form>
-
-            <p className="form-footer" style={{ marginTop: '1rem', fontSize: '0.78rem', color: '#64748b', textAlign: 'center' }}>
-              🔒 Credentials are verified securely via JWT &amp; Neon PostgreSQL
             </p>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </section>
+
+      {showRegistration && (
+        <StudentRegistrationModal
+          onClose={() => setShowRegistration(false)}
+          onRegistered={(email) => {
+            setForm((current) => ({ ...current, email, password: '' }));
+            setError('');
+            setShowPassword(false);
+            setShowRegistration(false);
+          }}
+        />
+      )}
     </div>
   );
 }

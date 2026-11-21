@@ -80,8 +80,11 @@ export function AuthProvider({ children }) {
    * Calls the backend, stores the JWT, sets user state.
    * Throws on bad credentials so the form can show an error.
    */
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email, password, expectedRole) => {
     const { token: newToken, user: userData } = await loginUser(email, password);
+    if (expectedRole && userData.role !== expectedRole) {
+      throw new Error('These credentials do not match the selected role. Select the correct role and try again.');
+    }
     localStorage.setItem(TOKEN_KEY, newToken);
     setToken(newToken);
     setUser(userData);

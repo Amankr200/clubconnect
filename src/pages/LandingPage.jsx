@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useAuth, ROLE_META } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { ExternalLink, Sparkles, Code2 } from 'lucide-react';
-import StudentRegistrationModal from '../components/StudentRegistrationModal';
+import LoginModal from '../components/LoginModal.jsx';
 import clubConnectLogo from '../assets/clubconnectlogo.png';
 import './LandingPage.css';
 
@@ -24,111 +23,6 @@ function LinkedinIcon({ size = 16 }) {
     </svg>
   );
 }
-
-/* ── Role Definitions ─────────────────────────────── */
-const ROLE_GROUPS = [
-  {
-    groupId: 'administration',
-    groupLabel: '🏛️ Administration',
-    roles: [
-      {
-        id: 'principal',
-        backendRole: 'principal',
-        label: 'Principal',
-        emoji: '🎓',
-        description: 'Institutional oversight, final event approvals & college-wide analytics',
-        color: '#1A3A8B',
-        rgb: '26,58,139',
-        defaultEmail: 'principal@bpit.ac.in',
-        defaultPassword: 'Principal@123',
-      },
-      {
-        id: 'dean',
-        backendRole: 'dean',
-        label: 'Dean',
-        emoji: '📋',
-        description: 'Academic affairs oversight, department coordination & policy management',
-        color: '#2550B8',
-        rgb: '37,80,184',
-        defaultEmail: 'dean@bpit.ac.in',
-        defaultPassword: 'Dean@456',
-      },
-    ],
-  },
-  {
-    groupId: 'faculty',
-    groupLabel: '👨‍🏫 Faculty & Department',
-    roles: [
-      {
-        id: 'hod',
-        backendRole: 'hod',
-        label: 'Head of Department (HOD)',
-        emoji: '🏫',
-        description: 'Department event approval, coordinator assignments & department analytics',
-        color: '#7C3AED',
-        rgb: '124,58,237',
-        defaultEmail: 'hod@bpit.ac.in',
-        defaultPassword: 'Hod@123',
-      },
-      {
-        id: 'faculty_coordinator',
-        backendRole: 'faculty_coordinator',
-        label: 'Faculty Coordinator',
-        emoji: '👨‍🏫',
-        description: 'Review events, verify participation records & publish society stories',
-        color: '#059669',
-        rgb: '5,150,105',
-        defaultEmail: 'faculty.coord@bpit.ac.in',
-        defaultPassword: 'Faculty@123',
-      },
-    ],
-  },
-  {
-    groupId: 'students',
-    groupLabel: '🎒 Students',
-    roles: [
-      {
-        id: 'student_coordinator',
-        backendRole: 'student_coordinator',
-        label: 'Student Coordinator',
-        emoji: '🏛️',
-        description: 'Manage society profile, post stories, create events & manage members',
-        color: '#D97706',
-        rgb: '217,119,6',
-        defaultEmail: 'student.coord@bpit.ac.in',
-        defaultPassword: 'Student@123',
-      },
-      {
-        id: 'student',
-        backendRole: 'student',
-        label: 'Regular Student',
-        emoji: '🎒',
-        description: 'Browse clubs, RSVP for events, view your participation records & certificates',
-        color: '#06B6D4',
-        rgb: '6,182,212',
-        defaultEmail: 'aarav.sharma@bpit.ac.in',
-        defaultPassword: 'Student#001',
-      },
-    ],
-  },
-  {
-    groupId: 'system',
-    groupLabel: '⚙️ System',
-    roles: [
-      {
-        id: 'admin',
-        backendRole: 'admin',
-        label: 'Platform Admin',
-        emoji: '⚙️',
-        description: 'Manage users, societies, system settings & monitor platform health',
-        color: '#E11D48',
-        rgb: '225,29,72',
-        defaultEmail: 'admin@bpit.ac.in',
-        defaultPassword: 'Admin@123',
-      },
-    ],
-  },
-];
 
 const MERGED_ABOUT_FEATURES = [
   {
@@ -254,123 +148,6 @@ function AnimatedCounter({ target, suffix = '' }) {
   return <span ref={ref}>{count}{suffix}</span>;
 }
 
-/* ── Role Card with Inline Login ───────────────────── */
-function RoleCard({ role, onLoginSuccess }) {
-  const { login } = useAuth();
-  const [expanded, setExpanded] = useState(false);
-  const [form, setForm] = useState({ email: role.defaultEmail || '', password: role.defaultPassword || '' });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [showRegistration, setShowRegistration] = useState(false);
-  const closeRegistration = useCallback(() => setShowRegistration(false), []);
-
-  const handleToggle = () => {
-    setExpanded(prev => !prev);
-    setError('');
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.email || !form.password) {
-      setError('Please enter your email and password.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const userData = await login(form.email, form.password);
-      onLoginSuccess?.(`Welcome, ${userData.name}! Signed in as ${ROLE_META[userData.role]?.label ?? userData.role}`);
-    } catch (err) {
-      setError(err.message || 'Login failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div
-      className={`lp-role-card${expanded ? ' expanded' : ''}`}
-      style={{ '--role-color': role.color, '--role-rgb': role.rgb }}
-    >
-      <div className="lp-role-card-header" onClick={handleToggle}>
-        <div className="lp-role-card-icon-wrap">
-          {role.emoji}
-        </div>
-        <div className="lp-role-card-info">
-          <div className="lp-role-card-name">{role.label}</div>
-        </div>
-        <span className="lp-role-card-arrow">›</span>
-      </div>
-
-      <div className="lp-role-form-wrap">
-        <form className="lp-login-form" onSubmit={handleSubmit} noValidate>
-          <div className="lp-form-group">
-            <label htmlFor={`email-${role.id}`}>College Email</label>
-            <input
-              id={`email-${role.id}`}
-              type="email"
-              placeholder="you@bpit.ac.in"
-              value={form.email}
-              onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-              autoComplete="email"
-              disabled={loading}
-            />
-          </div>
-          <div className="lp-form-group">
-            <label htmlFor={`pass-${role.id}`}>Password</label>
-            <input
-              id={`pass-${role.id}`}
-              type="password"
-              placeholder="••••••••"
-              value={form.password}
-              onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-              autoComplete="current-password"
-              disabled={loading}
-            />
-          </div>
-          {role.id === 'student' && (
-            <div className="lp-form-hint">
-              💡 Sample: <strong>aarav.sharma@bpit.ac.in</strong> / <strong>Student#001</strong>
-              &nbsp;|&nbsp; <strong>priya.mehta@bpit.ac.in</strong> / <strong>Student#002</strong>
-            </div>
-          )}
-          {error && (
-            <div className="lp-form-error">
-              <span>⚠️</span> {error}
-            </div>
-          )}
-          <button type="submit" className="lp-form-submit" disabled={loading} id={`submit-${role.id}`}>
-            {loading
-              ? <><span className="lp-form-spinner" /> Signing in…</>
-              : `Sign In as ${role.label} →`
-            }
-          </button>
-          <div className="lp-form-footer-note">🔒 Secured via JWT &amp; HTTPS</div>
-          {role.id === 'student' && (
-            <button
-              className="lp-signup-trigger"
-              type="button"
-              onClick={() => setShowRegistration(true)}
-            >
-              Don&apos;t have an account yet? <span>Sign Up</span>
-            </button>
-          )}
-        </form>
-      </div>
-      {showRegistration && (
-        <StudentRegistrationModal
-          onClose={closeRegistration}
-          onRegistered={(email) => {
-            setForm((current) => ({ ...current, email, password: '' }));
-            setError('');
-            setShowRegistration(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 /* ══════════════════════════════════════════════════
    MAIN LANDING PAGE
 ══════════════════════════════════════════════════ */
@@ -379,7 +156,10 @@ export default function LandingPage({ onLoginSuccess }) {
   const [scrolled, setScrolled] = useState(false);
   const [parallaxY, setParallaxY] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loginInitialRole, setLoginInitialRole] = useState('student');
   const heroRef = useRef(null);
+  const closeLoginModal = useCallback(() => setLoginModalOpen(false), []);
 
   // Dynamic Live Approved Events
   const [clubs, setClubs] = useState([]);
@@ -535,7 +315,6 @@ export default function LandingPage({ onLoginSuccess }) {
   const aboutTextRef = useReveal();
   const aboutVisualRef = useReveal();
   const statsRef = useReveal();
-  const loginTitleRef = useReveal();
   const eventsTitleRef = useReveal();
   const devsTitleRef = useReveal();
 
@@ -550,8 +329,9 @@ export default function LandingPage({ onLoginSuccess }) {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const scrollToLogin = () => {
-    document.getElementById('login-portal')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const openLoginModal = (role = 'student') => {
+    setLoginInitialRole(role);
+    setLoginModalOpen(true);
     setMobileMenuOpen(false);
   };
   const scrollToEvents = () => {
@@ -596,8 +376,8 @@ export default function LandingPage({ onLoginSuccess }) {
             {theme === 'light' ? '🌙 Dark' : '☀️ Light'}
           </button>
 
-          <button className="lp-nav-login-btn" onClick={scrollToLogin} id="nav-portal-btn">
-            Access Portal →
+          <button className="lp-nav-login-btn" onClick={() => openLoginModal()} id="nav-sign-in-btn">
+            Sign In →
           </button>
           <button
             className="lp-nav-hamburger"
@@ -625,7 +405,7 @@ export default function LandingPage({ onLoginSuccess }) {
           >
             {theme === 'light' ? '🌙 Switch to Dark Mode' : '☀️ Switch to Light Mode'}
           </button>
-          <button onClick={scrollToLogin} className="lp-mobile-cta">Access Portal →</button>
+          <button onClick={() => openLoginModal()} className="lp-mobile-cta">Sign In →</button>
         </div>
       )}
 
@@ -669,7 +449,7 @@ export default function LandingPage({ onLoginSuccess }) {
           </p>
 
           <div className="lp-hero-cta-row">
-            <button className="lp-btn-primary" onClick={scrollToLogin} id="hero-get-started">
+            <button className="lp-btn-primary" onClick={() => openLoginModal()} id="hero-get-started">
               🚀 Access Your Portal
             </button>
             <button className="lp-btn-secondary" onClick={scrollToAbout} id="hero-learn-more">
@@ -788,24 +568,6 @@ export default function LandingPage({ onLoginSuccess }) {
               Load Past Events
             </button>
           )}
-        </div>
-      </section>
-
-      {/* ── 4. ACCESS PORTAL ────────────────────────── */}
-      <section className="lp-login-section" id="login-portal" aria-label="Login Portal">
-        <div className="lp-login-bg-grid" aria-hidden="true" />
-        <div className="lp-login-inner">
-          <div className="lp-reveal" ref={loginTitleRef}>
-            <div className="lp-section-label">🔐 Secure Access</div>
-            <h2 className="lp-section-title">Access Your Portal</h2>
-            <p className="lp-section-subtitle">
-              Select your role below and sign in. Every user type has a personalized dashboard built for their workflow.
-            </p>
-          </div>
-
-          {ROLE_GROUPS.map((group) => (
-            <RoleGroupSection key={group.groupId} group={group} onLoginSuccess={onLoginSuccess} />
-          ))}
         </div>
       </section>
 
@@ -933,16 +695,16 @@ export default function LandingPage({ onLoginSuccess }) {
                 <li><button onClick={scrollToAbout}>About</button></li>
                 <li><button onClick={scrollToEvents}>Events</button></li>
                 <li><button onClick={scrollToDevelopers}>Developers</button></li>
-                <li><button onClick={scrollToLogin}>Access Portal</button></li>
+                <li><button onClick={() => openLoginModal()}>Sign In</button></li>
               </ul>
             </div>
             <div>
               <div className="lp-footer-col-title">Login As</div>
               <ul className="lp-footer-links">
-                <li><button onClick={scrollToLogin}>Student</button></li>
-                <li><button onClick={scrollToLogin}>Faculty</button></li>
-                <li><button onClick={scrollToLogin}>HOD</button></li>
-                <li><button onClick={scrollToLogin}>Principal / Dean</button></li>
+                <li><button onClick={() => openLoginModal('student')}>Student</button></li>
+                <li><button onClick={() => openLoginModal('faculty_coordinator')}>Faculty</button></li>
+                <li><button onClick={() => openLoginModal('hod')}>HOD</button></li>
+                <li><button onClick={() => openLoginModal('principal')}>Principal / Dean</button></li>
               </ul>
             </div>
             <div>
@@ -965,21 +727,14 @@ export default function LandingPage({ onLoginSuccess }) {
           </div>
         </div>
       </footer>
-    </div>
-  );
-}
-
-/* ── Role Group Section (scroll-reveal per group) ── */
-function RoleGroupSection({ group, onLoginSuccess }) {
-  const ref = useReveal();
-  return (
-    <div className="lp-role-group lp-reveal" ref={ref}>
-      <div className="lp-role-group-label">{group.groupLabel}</div>
-      <div className="lp-role-cards-grid lp-stagger">
-        {group.roles.map((role) => (
-          <RoleCard key={role.id} role={role} onLoginSuccess={onLoginSuccess} />
-        ))}
-      </div>
+      {loginModalOpen && (
+        <LoginModal
+          key={loginInitialRole}
+          initialRole={loginInitialRole}
+          onClose={closeLoginModal}
+          onLoginSuccess={onLoginSuccess}
+        />
+      )}
     </div>
   );
 }
