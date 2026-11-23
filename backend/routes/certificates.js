@@ -124,7 +124,8 @@ router.get('/mine/:certificateId/pdf', async (req, res) => {
   try {
     const certificate = await certificateModel.getStudentPdf(req.user.id, req.params.certificateId);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${certificate.certificate_id}.pdf"`);
+    const fileName = certificate.certificate_id.replace(/\//g, '-');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}.pdf"`);
     res.setHeader('Cache-Control', 'private, no-store');
     return res.send(certificate.pdf_data);
   } catch (error) {

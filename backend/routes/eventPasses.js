@@ -1,6 +1,7 @@
 const express = require('express');
 const requireAuth = require('../middleware/requireAuth');
 const eventPassModel = require('../models/eventPassModel');
+const createRateLimit = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -20,7 +21,13 @@ function sendPassError(res, error) {
     REGISTRATION_NOT_FOUND: 404,
     EVENT_NOT_FOUND: 404,
     REGISTRATION_INACTIVE: 409,
+    QR_NOT_ACTIVE: 409,
     FORBIDDEN: 403,
+    CHALLENGE_INVALID: 400,
+    CHALLENGE_REUSED: 409,
+    CHALLENGE_EXPIRED: 410,
+    CHALLENGE_SIGNATURE_INVALID: 400,
+    DEVICE_NOT_ACTIVE: 403,
   };
   const status = statusMap[error?.code] || 500;
   if (status === 500) console.error('[event-passes]', error);
@@ -33,6 +40,33 @@ function sendPassError(res, error) {
 }
 
 router.use('/event-passes', requireAuth, requireStudent);
+router.post(
+  '/event-passes/:registrationId/credential',
+  createRateLimit({ windowMs: 60 * 1000, max: 20, code: 'QR_RATE_LIMITED', message: 'QR credentials are being requested too quickly.' }),
+  async (req, res) => {
+    const registrationId = Number(req.params.registrationId);
+    if (!Number.isSafeInteger(registrationId) || registrationId <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_REGISTRATION_ID',
+        message: 'Registration ID must be a positive integer.',
+      });
+    }
+    try {
+      const credential = await eventPassModel.issueCredential(
+        registrationId,
+        req.user.id,
+        req.body?.deviceId,
+        req.body?.challengeId,
+        req.body?.challenge,
+        req.body?.signature,
+      );
+      return res.status(201).json(credential);
+    } catch (error) {
+      return sendPassError(res, error);
+    }
+  },
+);
 
 router.get('/event-passes/my', async (req, res) => {
   try {
