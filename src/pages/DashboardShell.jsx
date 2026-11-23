@@ -122,12 +122,72 @@ export default function DashboardShell({ onNavigateHome }) {
   const [feedbackError, setFeedbackError] = useState('');
   const [registrationError, setRegistrationError] = useState('');
   const [selectedRegisteredEvent, setSelectedRegisteredEvent] = useState(null);
+  const [registeredEventsFilter, setRegisteredEventsFilter] = useState('all');
+  const [registeredEventsSort, setRegisteredEventsSort] = useState('recent');
+  const [registeredEventsSortOpen, setRegisteredEventsSortOpen] = useState(false);
+  const registeredEventsSortRef = useRef(null);
   const activeEventRegistrations = eventRegistrations.filter(
     (registration) => registration.registrationStatus === 'REGISTERED',
   );
   const feedbackByEventId = useMemo(() => Object.fromEntries(
     (studentFeedbacks || []).map((entry) => [entry.eventId, entry])
   ), [studentFeedbacks]);
+  const filteredRegisteredEvents = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const filtered = activeEventRegistrations.filter((registration) => {
+      if (registeredEventsFilter === 'present') {
+        return registration.attendanceStatus === 'PRESENT';
+      }
+      if (registeredEventsFilter === 'absent') {
+        return registration.attendanceStatus === 'ATTENDANCE_WINDOW_CLOSED';
+      }
+      if (registeredEventsFilter === 'upcoming') {
+        const eventDate = new Date(`${registration.date}T00:00:00`);
+        return Number.isFinite(eventDate.getTime())
+          && eventDate >= today
+          && registration.attendanceStatus !== 'PRESENT'
+          && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED';
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aTime = a.registeredAt ? new Date(a.registeredAt).getTime() : 0;
+      const bTime = b.registeredAt ? new Date(b.registeredAt).getTime() : 0;
+      const aRegistrationTime = Number.isFinite(aTime) ? aTime : 0;
+      const bRegistrationTime = Number.isFinite(bTime) ? bTime : 0;
+      if (aRegistrationTime !== bRegistrationTime) {
+        return registeredEventsSort === 'oldest'
+          ? aRegistrationTime - bRegistrationTime
+          : bRegistrationTime - aRegistrationTime;
+      }
+      return registeredEventsSort === 'oldest'
+        ? Number(a.id) - Number(b.id)
+        : Number(b.id) - Number(a.id);
+    });
+  }, [activeEventRegistrations, registeredEventsFilter, registeredEventsSort]);
+
+  useEffect(() => {
+    if (!registeredEventsSortOpen) return undefined;
+
+    const handleOutsideClick = (event) => {
+      if (registeredEventsSortRef.current && !registeredEventsSortRef.current.contains(event.target)) {
+        setRegisteredEventsSortOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setRegisteredEventsSortOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [registeredEventsSortOpen]);
 
   // Faculty & Society Data States
   const [mySociety, setMySociety] = useState({
@@ -2296,6 +2356,66 @@ export default function DashboardShell({ onNavigateHome }) {
               <h2 className="dash-card-title">My Registered Events</h2>
               <p className="dash-card-subtitle">Events you are currently registered for.</p>
               {registrationError && <p role="alert" className="form-error">{registrationError}</p>}
+              <div className="registered-events-controls" aria-label="Registered events controls">
+                <div className="dash-filter-buttons" aria-label="Filter registered events">
+                  {[
+                    ['all', 'All'],
+                    ['upcoming', 'Upcoming'],
+                    ['absent', 'Absent'],
+                    ['present', 'Present'],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`dash-filter-chip ${registeredEventsFilter === value ? 'active' : ''}`}
+                      aria-pressed={registeredEventsFilter === value}
+                      onClick={() => setRegisteredEventsFilter(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="registered-events-sort">
+                  <span>Sort by</span>
+                  <div
+                    className="registered-events-sort-dropdown"
+                    ref={registeredEventsSortRef}
+                  >
+                    <button
+                      type="button"
+                      className="registered-events-sort-trigger"
+                      aria-haspopup="menu"
+                      aria-expanded={registeredEventsSortOpen}
+                      onClick={() => setRegisteredEventsSortOpen((open) => !open)}
+                    >
+                      <span>{registeredEventsSort === 'recent' ? 'Recently registered' : 'Oldest registration'}</span>
+                      <span className="registered-events-sort-caret" aria-hidden="true">⌄</span>
+                    </button>
+                    {registeredEventsSortOpen && (
+                      <div className="registered-events-sort-menu" role="menu">
+                        {[
+                          ['recent', 'Recently registered'],
+                          ['oldest', 'Oldest registration'],
+                        ].map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="menuitem"
+                            className={`registered-events-sort-option ${registeredEventsSort === value ? 'active' : ''}`}
+                            onClick={() => {
+                              setRegisteredEventsSort(value);
+                              setRegisteredEventsSortOpen(false);
+                            }}
+                          >
+                            <span>{label}</span>
+                            {registeredEventsSort === value && <span aria-hidden="true">✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div className="dash-table-wrapper registered-events-table">
                 <table className="dash-table">
                   <thead>
@@ -2309,7 +2429,7 @@ export default function DashboardShell({ onNavigateHome }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {activeEventRegistrations.length ? activeEventRegistrations.map((registration) => (
+                    {filteredRegisteredEvents.length ? filteredRegisteredEvents.map((registration) => (
                       <tr key={registration.id}>
                         <td><strong>{registration.title}</strong><br /><small>{registration.societyName}</small></td>
                         <td>{registration.date}</td>
@@ -2363,13 +2483,13 @@ export default function DashboardShell({ onNavigateHome }) {
                         </td>
                       </tr>
                     )) : (
-                      <tr><td colSpan="6">You have no active event registrations.</td></tr>
+                      <tr><td colSpan="6">No registered events match this filter.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
               <div className="registered-events-mobile" aria-label="My registered events">
-                {activeEventRegistrations.length ? activeEventRegistrations.map((registration) => {
+                {filteredRegisteredEvents.length ? filteredRegisteredEvents.map((registration) => {
                   const attendanceMarked = registration.attendanceStatus === 'PRESENT';
                   const feedbackStatus = feedbackByEventId[registration.eventId];
                   const submitted = feedbackStatus?.feedbackStatus === 'SUBMITTED';
@@ -2405,7 +2525,7 @@ export default function DashboardShell({ onNavigateHome }) {
                     </article>
                   );
                 }) : (
-                  <div className="dash-empty-state">You have no active event registrations.</div>
+                  <div className="dash-empty-state">No registered events match this filter.</div>
                 )}
               </div>
             </div>

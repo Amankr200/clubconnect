@@ -508,19 +508,157 @@
 }
 
 .dash-filter-chip {
-  background: var(--bg-light);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding: 0.4rem 0.85rem;
+  min-height: 42px;
+  background: var(--bg-card);
+  border: 2px solid var(--border);
+  color: var(--text-dark);
+  padding: 0.55rem 0.95rem;
   border-radius: 8px;
   font-size: 0.82rem;
+  font-weight: 800;
   cursor: pointer;
+  box-shadow: 3px 3px 0px var(--border);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.dash-filter-chip:hover {
+  background: var(--bpit-yellow);
+  color: #000;
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0px var(--border);
+}
+
+.dash-filter-chip:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px var(--border);
+}
+
+.dash-filter-chip:focus-visible {
+  outline: 3px solid var(--bpit-blue-pale);
+  outline-offset: 2px;
 }
 
 .dash-filter-chip.active {
   background: var(--bpit-blue);
   color: #fff;
+  border-color: var(--border);
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0px var(--border);
+}
+
+.registered-events-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 15px;
+}
+
+.registered-events-controls .dash-filter-buttons {
+  flex-wrap: wrap;
+}
+
+.registered-events-sort {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.registered-events-sort-dropdown {
+  position: relative;
+  display: inline-flex;
+  min-width: 205px;
+}
+
+.registered-events-sort-trigger {
+  width: 100%;
+  min-width: 205px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem 0.55rem 0.85rem;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-body);
+  box-shadow: 3px 3px 0 var(--border);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.registered-events-sort-trigger:hover,
+.registered-events-sort-trigger[aria-expanded="true"] {
+  background-color: var(--bpit-yellow);
+
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--border);
+}
+
+.registered-events-sort-trigger:focus-visible {
   border-color: var(--bpit-blue);
+  outline: 3px solid var(--bpit-blue-pale);
+  outline-offset: 2px;
+}
+
+.registered-events-sort-caret {
+  font-size: 1.1rem;
+  line-height: 1;
+  transition: transform 0.12s ease;
+}
+
+.registered-events-sort-trigger[aria-expanded="true"] .registered-events-sort-caret {
+  transform: rotate(180deg);
+}
+
+.registered-events-sort-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 205px;
+  padding: 0.35rem;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  box-shadow: 4px 4px 0 var(--border);
+}
+
+.registered-events-sort-option {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-body);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.registered-events-sort-option:hover,
+.registered-events-sort-option:focus-visible {
+  background: var(--bg-light);
+  outline: none;
+}
+
+.registered-events-sort-option.active {
+  background: var(--bpit-blue);
+  color: #fff;
 }
 
 .dash-csv-btn {
@@ -561,6 +699,29 @@
 @media (max-width: 640px) {
   .dash-main-container {
     padding: 1rem 0.75rem;
+  }
+  .registered-events-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .registered-events-controls .dash-filter-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registered-events-sort {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .registered-events-sort-dropdown {
+    width: 100%;
+  }
+  .registered-events-sort-trigger {
+    width: 100%;
+  }
+  .registered-events-sort-menu {
+    right: auto;
+    left: 0;
+    width: 100%;
   }
   .registered-events-table {
     display: none;
