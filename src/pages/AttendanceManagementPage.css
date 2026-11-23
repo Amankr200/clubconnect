@@ -184,15 +184,23 @@
 }
 
 .attendance-search {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.45rem;
   min-width: min(100%, 300px);
   color: var(--text-muted);
 }
 
 .attendance-search input {
   width: 100%;
+  padding-right: 2.25rem;
+}
+
+.attendance-search-icon {
+  position: absolute;
+  right: 0.75rem;
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .attendance-table {

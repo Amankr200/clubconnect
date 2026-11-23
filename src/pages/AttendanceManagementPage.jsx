@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserQRCodeReader } from '@zxing/browser';
-import { Download, ScanLine, Search, UserCheck, UserX } from 'lucide-react';
+import { Download, ScanLine, UserCheck, UserSearch, UserX } from 'lucide-react';
 import {
   downloadAttendanceExport,
   getAttendanceEvents,
@@ -380,10 +380,10 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
             <>
               <div className="attendance-team-add">
                 <label className="attendance-search">
-                  <Search size={16} />
                   <input value={teamSearch} onChange={(event) => setTeamSearch(event.target.value)} placeholder="Search student coordinators" />
+                  <UserSearch size={16} className="attendance-search-icon" aria-hidden="true" />
                 </label>
-                <select aria-label="Student coordinator" value={selectedScannerId} onChange={(event) => setSelectedScannerId(event.target.value)} disabled={!visibleCandidates.length}>
+                <select aria-label="Student coordinator"  value={selectedScannerId} onChange={(event) => setSelectedScannerId(event.target.value)} disabled={!visibleCandidates.length}>
                   {visibleCandidates.length ? visibleCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.email}</option>) : <option value="">No eligible coordinators found</option>}
                 </select>
                 <button type="button" className="btn-action-primary" disabled={!selectedScannerId} onClick={handleGrantScanner}>Add Scanner</button>
@@ -443,8 +443,8 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
                     ))}
                   </div>
                   <label className="attendance-search">
-                    <Search size={16} />
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or enrollment" />
+                    <Search size={16} className="attendance-search-icon" aria-hidden="true" />
                   </label>
                 </div>
 
