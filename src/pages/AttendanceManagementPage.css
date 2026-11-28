@@ -184,15 +184,92 @@
 }
 
 .attendance-search {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.45rem;
   min-width: min(100%, 300px);
   color: var(--text-muted);
 }
 
 .attendance-search input {
   width: 100%;
+  padding-right: 2.25rem;
+}
+
+.attendance-search-icon {
+  position: absolute;
+  right: 0.75rem;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.attendance-team-add {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.attendance-team-search {
+  position: relative;
+  flex: 1;
+  min-width: min(100%, 300px);
+}
+
+.attendance-team-search .attendance-search {
+  width: 100%;
+}
+
+.attendance-team-search-results {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+
+.attendance-team-search-result {
+  display: grid;
+  width: 100%;
+  gap: 0.2rem;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-body);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attendance-team-search-result + .attendance-team-search-result {
+  border-top: 1px solid var(--border);
+}
+
+.attendance-team-search-result:hover,
+.attendance-team-search-result:focus-visible {
+  background: var(--bg-input);
+}
+
+.attendance-team-search-result small,
+.attendance-team-search-empty,
+.attendance-team-selected {
+  color: var(--text-muted);
+}
+
+.attendance-team-search-empty {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+.attendance-team-selected {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
 }
 
 .attendance-table {
@@ -241,6 +318,11 @@
 
   .attendance-event-picker {
     grid-template-columns: 1fr;
+  }
+
+  .attendance-team-add {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .attendance-page-header,

@@ -257,8 +257,11 @@ async function listAttendanceTeam(eventId, faculty) {
 async function listAvailableScanners(eventId, faculty) {
   await assertFacultyManagesEvent(db, eventId, faculty, true);
   const result = await db.query(
-    `SELECT candidate.id, candidate.name, candidate.email
+    `SELECT candidate.id, candidate.name, candidate.email,
+            student.enrollment_id::text AS enrollment_number
      FROM users AS candidate
+     LEFT JOIN students AS student
+       ON LOWER(student.college_email_id) = LOWER(candidate.email)
      WHERE candidate.role = 'student_coordinator'
        AND NOT EXISTS (
          SELECT 1 FROM event_attendance_permissions AS permission
@@ -269,7 +272,12 @@ async function listAvailableScanners(eventId, faculty) {
      ORDER BY candidate.name ASC`,
     [eventId],
   );
-  return result.rows;
+  return result.rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    enrollmentNumber: row.enrollment_number,
+  }));
 }
 
 async function grantScanner(eventId, scannerId, faculty) {
