@@ -15,6 +15,16 @@ const ROLE_IDS = [
   'admin',
 ];
 
+const ROLE_DEFAULT_CREDENTIALS = {
+  principal: { email: 'principal@bpit.ac.in', password: 'Principal@123' },
+  dean: { email: 'dean@bpit.ac.in', password: 'Dean@456' },
+  hod: { email: 'hod@bpit.ac.in', password: 'Hod@123' },
+  faculty_coordinator: { email: 'faculty.coord@bpit.ac.in', password: 'Faculty@123' },
+  student_coordinator: { email: 'student.coord@bpit.ac.in', password: 'Student@123' },
+  student: { email: 'aarav.sharma@bpit.ac.in', password: 'Student#001' },
+  admin: { email: 'admin@bpit.ac.in', password: 'Admin@123' },
+};
+
 const AUTH_ROLES = ROLE_IDS.map((id) => ({
   id,
   ...ROLE_META[id],
@@ -23,10 +33,12 @@ const AUTH_ROLES = ROLE_IDS.map((id) => ({
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const getDefaultForm = (roleId) => ROLE_DEFAULT_CREDENTIALS[roleId] || { email: '', password: '' };
+
 export default function LoginModal({ initialRole = 'student', onClose, onLoginSuccess }) {
   const { login } = useAuth();
   const [selectedRole, setSelectedRole] = useState(initialRole);
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState(() => getDefaultForm(initialRole));
   const [showPassword, setShowPassword] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -82,6 +94,7 @@ export default function LoginModal({ initialRole = 'student', onClose, onLoginSu
   const handleRoleSelect = (roleId) => {
     if (loading) return;
     setSelectedRole(roleId);
+    setForm(getDefaultForm(roleId));
     setError('');
   };
 
