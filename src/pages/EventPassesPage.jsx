@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   getEventPass,
@@ -174,6 +174,23 @@ export default function EventPassesPage({ token }) {
     : true;
   const isQrActive = Boolean(selectedPass?.qrActive && credential?.credential && !credentialExpired);
   const qrStatus = isExpired ? 'closed' : selectedPass?.qrStatus;
+  const sortedPasses = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    return [...passes].sort((a, b) => {
+      const aDate = new Date(`${String(a.eventDate).slice(0, 10)}T00:00:00`);
+      const bDate = new Date(`${String(b.eventDate).slice(0, 10)}T00:00:00`);
+      const aTime = Number.isFinite(aDate.getTime()) ? aDate.getTime() : Number.MAX_SAFE_INTEGER;
+      const bTime = Number.isFinite(bDate.getTime()) ? bDate.getTime() : Number.MAX_SAFE_INTEGER;
+      const aUpcoming = aTime >= today.getTime();
+      const bUpcoming = bTime >= today.getTime();
+
+      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+      if (aUpcoming) return aTime - bTime;
+      return bTime - aTime;
+    });
+  }, [passes]);
 
   if (selectedRegistrationId) {
     return (
@@ -241,20 +258,22 @@ export default function EventPassesPage({ token }) {
         </div>
       </header>
       {error && <p role="alert" className="form-error">{error}</p>}
-      {loadingList ? <p role="status">Loading event passes…</p> : passes.length ? (
+      {loadingList ? <p role="status">Loading event passes…</p> : sortedPasses.length ? (
         <div className="event-pass-list">
-          {passes.map((pass) => (
+          {sortedPasses.map((pass) => (
             <article className="dash-card event-pass-row" key={pass.registrationId}>
               <div>
                 <h2>{pass.eventName}</h2>
                 <p>{pass.eventDate} · {pass.venue}</p>
               </div>
-              <span className={`event-pass-status event-pass-status--${pass.qrStatus}`}>
-                {passStatusLabel(pass.qrStatus)}
-              </span>
-              <button className="btn-action-primary" type="button" onClick={() => openPass(pass.registrationId)}>
-                View Pass
-              </button>
+              <div className="event-pass-footer">
+                <div className={`event-pass-status event-pass-status--${pass.qrStatus}`}>
+                  {passStatusLabel(pass.qrStatus)}
+                </div>
+                <button className="btn-action-primary" type="button" onClick={() => openPass(pass.registrationId)}>
+                  View Pass
+                </button>
+              </div>
             </article>
           ))}
         </div>

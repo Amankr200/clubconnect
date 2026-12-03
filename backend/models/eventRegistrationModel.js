@@ -143,7 +143,8 @@ async function findForStudent(studentId) {
        v.name AS venue_name,
       s.name AS society_name,
       attendance.attendance_status,
-      attendance.attendance_marked_at
+      attendance.attendance_marked_at,
+      er.registered_at
      FROM event_registrations er
      JOIN venue_bookings vb ON vb.id = er.event_id
      LEFT JOIN venues v ON v.id = vb.venue_id
@@ -176,6 +177,7 @@ async function findForStudent(studentId) {
           ? 'ATTENDANCE_WINDOW_CLOSED'
           : 'ATTENDANCE_PENDING',
       attendanceTime: row.attendance_marked_at,
+      registeredAt: row.registered_at,
     };
   });
 }

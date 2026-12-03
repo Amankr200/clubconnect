@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Info, MessageSquarePlus, SquareX } from 'lucide-react';
 import { useAuth, ROLE_META } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import clubConnectLogo from '../assets/clubconnectlogo.png';
 import { getMyVenueBookings, getVenueBookingInbox, decideVenueBooking, resubmitVenueBooking, updateVenueBookingPhoto } from '../api/venueBookings.js';
 import {
   cancelEventRegistration,
@@ -17,6 +19,27 @@ import AddUserModal from '../components/AddUserModal.jsx';
 import UserManagementModal from '../components/UserManagementModal.jsx';
 import { CertificateManagementPage, MyCertificatesPage } from './CertificatePages.jsx';
 import './DashboardShell.css';
+
+function IconAction({ label, tooltip, icon: Icon, onClick, disabled = false }) {
+  return (
+    <button
+      className="registered-action-button"
+      type="button"
+      aria-label={label}
+      title={tooltip}
+      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+    >
+      <Icon size={18} strokeWidth={2} aria-hidden="true" />
+    </button>
+  );
+}
+
+function getStudentAttendanceLabel(status) {
+  if (status === 'PRESENT') return 'Present';
+  if (status === 'ATTENDANCE_WINDOW_CLOSED') return 'Absent';
+  return 'Attendance Pending';
+}
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -36,6 +59,13 @@ export default function DashboardShell({ onNavigateHome }) {
   const [isAddSocietyModalOpen, setIsAddSocietyModalOpen] = useState(false);
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
   const [isUserManagementModalOpen, setIsUserManagementModalOpen] = useState(false);
+  const manageableUserRoles = user?.role === 'admin'
+    ? ['admin', 'student_coordinator', 'faculty_coordinator', 'hod', 'principal', 'dean']
+    : ['hod', 'dean', 'principal'].includes(user?.role)
+      ? ['student_coordinator', 'faculty_coordinator']
+      : user?.role === 'faculty_coordinator'
+        ? ['student_coordinator']
+        : [];
 
   // Shared Data States
   const [inbox, setInbox] = useState([]);
@@ -71,12 +101,72 @@ export default function DashboardShell({ onNavigateHome }) {
   const [feedbackError, setFeedbackError] = useState('');
   const [registrationError, setRegistrationError] = useState('');
   const [selectedRegisteredEvent, setSelectedRegisteredEvent] = useState(null);
+  const [registeredEventsFilter, setRegisteredEventsFilter] = useState('all');
+  const [registeredEventsSort, setRegisteredEventsSort] = useState('recent');
+  const [registeredEventsSortOpen, setRegisteredEventsSortOpen] = useState(false);
+  const registeredEventsSortRef = useRef(null);
   const activeEventRegistrations = eventRegistrations.filter(
     (registration) => registration.registrationStatus === 'REGISTERED',
   );
   const feedbackByEventId = useMemo(() => Object.fromEntries(
     (studentFeedbacks || []).map((entry) => [entry.eventId, entry])
   ), [studentFeedbacks]);
+  const filteredRegisteredEvents = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const filtered = activeEventRegistrations.filter((registration) => {
+      if (registeredEventsFilter === 'present') {
+        return registration.attendanceStatus === 'PRESENT';
+      }
+      if (registeredEventsFilter === 'absent') {
+        return registration.attendanceStatus === 'ATTENDANCE_WINDOW_CLOSED';
+      }
+      if (registeredEventsFilter === 'upcoming') {
+        const eventDate = new Date(`${registration.date}T00:00:00`);
+        return Number.isFinite(eventDate.getTime())
+          && eventDate >= today
+          && registration.attendanceStatus !== 'PRESENT'
+          && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED';
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aTime = a.registeredAt ? new Date(a.registeredAt).getTime() : 0;
+      const bTime = b.registeredAt ? new Date(b.registeredAt).getTime() : 0;
+      const aRegistrationTime = Number.isFinite(aTime) ? aTime : 0;
+      const bRegistrationTime = Number.isFinite(bTime) ? bTime : 0;
+      if (aRegistrationTime !== bRegistrationTime) {
+        return registeredEventsSort === 'oldest'
+          ? aRegistrationTime - bRegistrationTime
+          : bRegistrationTime - aRegistrationTime;
+      }
+      return registeredEventsSort === 'oldest'
+        ? Number(a.id) - Number(b.id)
+        : Number(b.id) - Number(a.id);
+    });
+  }, [activeEventRegistrations, registeredEventsFilter, registeredEventsSort]);
+
+  useEffect(() => {
+    if (!registeredEventsSortOpen) return undefined;
+
+    const handleOutsideClick = (event) => {
+      if (registeredEventsSortRef.current && !registeredEventsSortRef.current.contains(event.target)) {
+        setRegisteredEventsSortOpen(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setRegisteredEventsSortOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [registeredEventsSortOpen]);
 
   // Faculty & Society Data States
   const [mySociety, setMySociety] = useState({
@@ -761,7 +851,7 @@ export default function DashboardShell({ onNavigateHome }) {
       {/* Glassmorphic Topbar */}
       <header className="dash-topbar">
         <div className="dash-brand" onClick={onNavigateHome}>
-          <span className="dash-brand-icon">🔗</span>
+          <img src={clubConnectLogo} alt="ClubConnect Logo" className="dash-brand-icon-img" />
           <span className="dash-brand-name">ClubConnect</span>
         </div>
 
@@ -900,7 +990,7 @@ export default function DashboardShell({ onNavigateHome }) {
               </>
             )}
 
-            {user?.role === 'student_coordinator' && (
+          {user?.role === 'student_coordinator' && (
               <>
                 <button className={`dash-tab-btn ${activeTab === 'my_bookings' ? 'active' : ''}`} onClick={() => setActiveTab('my_bookings')}>
                   📅 My Event Requests
@@ -917,74 +1007,107 @@ export default function DashboardShell({ onNavigateHome }) {
               </>
             )}
 
-            {user?.role === 'faculty_coordinator' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'approvals' ? 'active' : ''}`} onClick={() => setActiveTab('approvals')}>
-                  📋 Pending Approvals ({inbox.filter((b) => b.currentReviewerRole === 'faculty_coordinator').length})
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'attendance_windows' ? 'active' : ''}`} onClick={() => setActiveTab('attendance_windows')}>
-                  ⏱ Attendance Windows
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => setActiveTab('attendance')}>
-                  📊 Attendance Management
-                </button>
-                <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
-                  ➕ Book Department Event
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'edit_society' ? 'active' : ''}`} onClick={() => setActiveTab('edit_society')}>
-                  🏛️ Edit Society Page
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
-                  📊 History &amp; Analytics
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'certificate_templates' ? 'active' : ''}`} onClick={() => setActiveTab('certificate_templates')}>
-                  📜 Certificate Templates
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'story' ? 'active' : ''}`} onClick={() => setActiveTab('story')}>
-                  📸 Publish 24h Story
-                </button>
-              </>
-            )}
+          {user?.role === 'faculty_coordinator' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'approvals' ? 'active' : ''}`} onClick={() => setActiveTab('approvals')}>
+                📋 Pending Approvals ({inbox.filter((b) => b.currentReviewerRole === 'faculty_coordinator').length})
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'attendance_windows' ? 'active' : ''}`} onClick={() => setActiveTab('attendance_windows')}>
+                ⏱ Attendance Windows
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => setActiveTab('attendance')}>
+                📊 Attendance Management
+              </button>
+              <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
+                ➕ Book Department Event
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'edit_society' ? 'active' : ''}`} onClick={() => setActiveTab('edit_society')}>
+                🏛️ Edit Society Page
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
+                📊 History &amp; Analytics
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📣 Event Feedback
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'certificate_templates' ? 'active' : ''}`} onClick={() => setActiveTab('certificate_templates')}>
+                📜 Certificate Templates
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'story' ? 'active' : ''}`} onClick={() => setActiveTab('story')}>
+                📸 Publish 24h Story
+              </button>
+            </>
+          )}
 
-            {user?.role === 'hod' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'dept_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('dept_approvals')}>
-                  📋 Department Approvals
-                </button>
-                <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
-                  ➕ Department Booking
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'assign' ? 'active' : ''}`} onClick={() => setActiveTab('assign')}>
-                  👥 Assign Coordinators
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'dept_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('dept_analytics')}>
-                  📈 Department Analytics
-                </button>
-              </>
-            )}
+          {user?.role === 'hod' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dept_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('dept_approvals')}>
+                📋 Department Approvals
+              </button>
+              <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
+                ➕ Department Booking
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'assign' ? 'active' : ''}`} onClick={() => setActiveTab('assign')}>
+                👥 Assign Coordinators
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dept_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('dept_analytics')}>
+                📈 Department Analytics
+              </button>
+            </>
+          )}
 
-            {user?.role === 'principal' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'final_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('final_approvals')}>
-                  🎓 Final Approvals Queue ({inbox.filter((b) => b.currentReviewerRole === 'principal').length})
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
-                  🏛️ College &amp; Society Analytics
-                </button>
-              </>
-            )}
+          {user?.role === 'principal' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'final_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('final_approvals')}>
+                🎓 Final Approvals Queue ({inbox.filter((b) => b.currentReviewerRole === 'principal').length})
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📊 Feedback Insights
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
+                🏛️ College &amp; Society Analytics
+              </button>
+            </>
+          )}
 
-            {/* ── Dean Tabs ── */}
-            {user?.role === 'dean' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'dean_overview' ? 'active' : ''}`} onClick={() => setActiveTab('dean_overview')}>
-                  📋 Dean Overview
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
-                  🏛️ College Analytics
-                </button>
-              </>
-            )}
+          {/* ── Dean Tabs ── */}
+          {user?.role === 'dean' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dean_overview' ? 'active' : ''}`} onClick={() => setActiveTab('dean_overview')}>
+                📋 Dean Overview
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📊 Feedback Insights
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
+                🏛️ College Analytics
+              </button>
+            </>
+          )}
 
             {/* ── Student Tabs ── */}
             {user?.role === 'student' && (
@@ -2236,7 +2359,67 @@ export default function DashboardShell({ onNavigateHome }) {
               <h2 className="dash-card-title">My Registered Events</h2>
               <p className="dash-card-subtitle">Events you are currently registered for.</p>
               {registrationError && <p role="alert" className="form-error">{registrationError}</p>}
-              <div className="dash-table-wrapper">
+              <div className="registered-events-controls" aria-label="Registered events controls">
+                <div className="dash-filter-buttons" aria-label="Filter registered events">
+                  {[
+                    ['all', 'All'],
+                    ['upcoming', 'Upcoming'],
+                    ['absent', 'Absent'],
+                    ['present', 'Present'],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={`dash-filter-chip ${registeredEventsFilter === value ? 'active' : ''}`}
+                      aria-pressed={registeredEventsFilter === value}
+                      onClick={() => setRegisteredEventsFilter(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="registered-events-sort">
+                  <span>Sort by</span>
+                  <div
+                    className="registered-events-sort-dropdown"
+                    ref={registeredEventsSortRef}
+                  >
+                    <button
+                      type="button"
+                      className="registered-events-sort-trigger"
+                      aria-haspopup="menu"
+                      aria-expanded={registeredEventsSortOpen}
+                      onClick={() => setRegisteredEventsSortOpen((open) => !open)}
+                    >
+                      <span>{registeredEventsSort === 'recent' ? 'Recently registered' : 'Oldest registration'}</span>
+                      <span className="registered-events-sort-caret" aria-hidden="true">⌄</span>
+                    </button>
+                    {registeredEventsSortOpen && (
+                      <div className="registered-events-sort-menu" role="menu">
+                        {[
+                          ['recent', 'Recently registered'],
+                          ['oldest', 'Oldest registration'],
+                        ].map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="menuitem"
+                            className={`registered-events-sort-option ${registeredEventsSort === value ? 'active' : ''}`}
+                            onClick={() => {
+                              setRegisteredEventsSort(value);
+                              setRegisteredEventsSortOpen(false);
+                            }}
+                          >
+                            <span>{label}</span>
+                            {registeredEventsSort === value && <span aria-hidden="true">✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="dash-table-wrapper registered-events-table">
                 <table className="dash-table">
                   <thead>
                     <tr>
@@ -2249,53 +2432,104 @@ export default function DashboardShell({ onNavigateHome }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {activeEventRegistrations.length ? activeEventRegistrations.map((registration) => (
+                    {filteredRegisteredEvents.length ? filteredRegisteredEvents.map((registration) => (
                       <tr key={registration.id}>
                         <td><strong>{registration.title}</strong><br /><small>{registration.societyName}</small></td>
                         <td>{registration.date}</td>
                         <td>{registration.venue}</td>
                         <td>{registration.registrationStatus}</td>
-                        <td>{registration.attendanceStatus === 'PRESENT'
-                          ? 'Present'
-                          : registration.attendanceStatus === 'ATTENDANCE_WINDOW_CLOSED'
-                            ? 'Attendance Window Closed'
-                            : 'Attendance Pending'}</td>
+                        <td>{getStudentAttendanceLabel(registration.attendanceStatus)}</td>
                         <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                            <button className="btn-outline" type="button" onClick={() => setSelectedRegisteredEvent(registration)}>View Details</button>
-                            {registration.registrationStatus === 'REGISTERED' && (
-                              <button className="btn-outline" type="button" onClick={() => handleCancelEventRegistration(registration)}>Cancel</button>
-                            )}
-                            {(() => {
-                              const feedbackStatus = feedbackByEventId[registration.eventId];
-                              const statusText = feedbackStatus?.feedbackStatus || 'NOT_ELIGIBLE';
-                              const label = statusText === 'SUBMITTED'
-                                ? 'View Feedback'
-                                : statusText === 'FEEDBACK_PENDING' && feedbackStatus?.canSubmitFeedback
-                                  ? 'Submit Feedback'
-                                  : statusText === 'EXPIRED'
-                                    ? 'Feedback Expired'
-                                    : 'Not Eligible';
-                              const disabled = !feedbackStatus || !feedbackStatus.canSubmitFeedback && statusText !== 'SUBMITTED';
-                              return (
-                                <button
-                                  className="btn-outline"
-                                  type="button"
-                                  disabled={disabled}
-                                  onClick={() => openFeedbackForm(registration)}
-                                >
-                                  {label}
-                                </button>
-                              );
-                            })()}
-                          </div>
+                          {(() => {
+                            const attendanceMarked = registration.attendanceStatus === 'PRESENT';
+                            const feedbackStatus = feedbackByEventId[registration.eventId];
+                            const submitted = feedbackStatus?.feedbackStatus === 'SUBMITTED';
+                            const expired = feedbackStatus?.feedbackStatus === 'EXPIRED';
+                            const feedbackDisabled = !attendanceMarked || submitted || expired || !feedbackStatus?.canSubmitFeedback;
+                            const feedbackTooltip = submitted
+                              ? 'Feedback already submitted'
+                              : expired
+                                ? 'Feedback window expired'
+                                : feedbackStatus?.feedbackStatus === 'FEEDBACK_PENDING'
+                                  ? 'Feedback not available yet'
+                                  : 'Submit Feedback';
+                            return (
+                              <div className="registered-action-row">
+                                <IconAction
+                                  label="View Details"
+                                  tooltip="View Details"
+                                  icon={Info}
+                                  onClick={() => setSelectedRegisteredEvent(registration)}
+                                />
+                                {attendanceMarked ? (
+                                  <IconAction
+                                    label="Submit Feedback"
+                                    tooltip={feedbackTooltip}
+                                    icon={MessageSquarePlus}
+                                    disabled={feedbackDisabled}
+                                    onClick={() => openFeedbackForm(registration)}
+                                  />
+                                ) : (
+                                  registration.registrationStatus === 'REGISTERED'
+                                    && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED' && (
+                                    <IconAction
+                                      label="Cancel Registration"
+                                      tooltip="Cancel Registration"
+                                      icon={SquareX}
+                                      onClick={() => handleCancelEventRegistration(registration)}
+                                    />
+                                  )
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     )) : (
-                      <tr><td colSpan="6">You have no active event registrations.</td></tr>
+                      <tr><td colSpan="6">No registered events match this filter.</td></tr>
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="registered-events-mobile" aria-label="My registered events">
+                {filteredRegisteredEvents.length ? filteredRegisteredEvents.map((registration) => {
+                  const attendanceMarked = registration.attendanceStatus === 'PRESENT';
+                  const feedbackStatus = feedbackByEventId[registration.eventId];
+                  const submitted = feedbackStatus?.feedbackStatus === 'SUBMITTED';
+                  const expired = feedbackStatus?.feedbackStatus === 'EXPIRED';
+                  const feedbackDisabled = !attendanceMarked || submitted || expired || !feedbackStatus?.canSubmitFeedback;
+                  const feedbackTooltip = submitted
+                    ? 'Feedback already submitted'
+                    : expired
+                      ? 'Feedback window expired'
+                      : feedbackStatus?.feedbackStatus === 'FEEDBACK_PENDING'
+                        ? 'Feedback not available yet'
+                        : 'Submit Feedback';
+                  return (
+                    <article className="registered-event-card" key={registration.id}>
+                      <div className="registered-event-card-heading">
+                        <h3>{registration.title}</h3>
+                        <p>{registration.societyName}</p>
+                      </div>
+                      <dl className="registered-event-card-meta">
+                        <div><dt>Date</dt><dd>{registration.date}</dd></div>
+                        <div><dt>Venue</dt><dd>{registration.venue}</dd></div>
+                        <div><dt>Registration</dt><dd>{registration.registrationStatus}</dd></div>
+                        <div><dt>Attendance</dt><dd>{getStudentAttendanceLabel(registration.attendanceStatus)}</dd></div>
+                      </dl>
+                      <div className="registered-action-row registered-event-card-actions">
+                        <IconAction label="View Details" tooltip="View Details" icon={Info} onClick={() => setSelectedRegisteredEvent(registration)} />
+                        {attendanceMarked ? (
+                          <IconAction label="Submit Feedback" tooltip={feedbackTooltip} icon={MessageSquarePlus} disabled={feedbackDisabled} onClick={() => openFeedbackForm(registration)} />
+                        ) : registration.registrationStatus === 'REGISTERED' && registration.attendanceStatus !== 'ATTENDANCE_WINDOW_CLOSED' ? (
+                          <IconAction label="Cancel Registration" tooltip="Cancel Registration" icon={SquareX} onClick={() => handleCancelEventRegistration(registration)} />
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                }) : (
+                  <div className="dash-empty-state">No registered events match this filter.</div>
+                )}
               </div>
             </div>
 
@@ -2407,6 +2641,7 @@ export default function DashboardShell({ onNavigateHome }) {
       <AddUserModal
         isOpen={isAddUserModalOpen}
         token={token}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsAddUserModalOpen(false)}
       />
 
@@ -2414,6 +2649,7 @@ export default function DashboardShell({ onNavigateHome }) {
         isOpen={isUserManagementModalOpen}
         token={token}
         currentUserId={user?.id}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsUserManagementModalOpen(false)}
       />
     </div>

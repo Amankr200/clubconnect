@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import './SocietyHeader.css';
 
-export default function SocietyHeader({ society }) {
+export default function SocietyHeader({ society, eventCount }) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function SocietyHeader({ society }) {
               <span className="stat-label">Members</span>
             </div>
             <div className="stat-item">
-              <span className="stat-number">{society.events}</span>
+              <span className="stat-number">{eventCount ?? '—'}</span>
               <span className="stat-label">Events</span>
             </div>
           </div>

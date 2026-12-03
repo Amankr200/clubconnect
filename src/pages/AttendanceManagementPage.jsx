@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserQRCodeReader } from '@zxing/browser';
-import { Download, ScanLine, Search, UserCheck, UserX } from 'lucide-react';
+import { Download, ScanLine, Search, UserCheck, UserSearch, UserX } from 'lucide-react';
 import {
   downloadAttendanceExport,
   getAttendanceEvents,
@@ -16,6 +16,14 @@ import './AttendanceManagementPage.css';
 
 const FILTERS = ['All', 'Present', 'Absent'];
 const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'];
+const MANUAL_ATTENDANCE_REASONS = [
+  'Online event',
+  "Student's QR code not working",
+  'Internet or connectivity issue',
+  'Camera or device issue',
+  'Event organizer requested correction',
+  'Other attendance issue',
+];
 
 function parseQrCredential(text) {
   try {
@@ -121,6 +129,8 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
   useEffect(() => {
     let active = true;
     if (!canManage || activeView !== 'team' || !selectedEventId) return undefined;
+    setSelectedScannerId('');
+    setTeamSearch('');
     setTeamLoading(true);
     Promise.all([
       getAttendanceTeam(token, selectedEventId),
@@ -129,9 +139,6 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
       if (!active) return;
       setTeam(members);
       setEligibleScanners(candidates);
-      setSelectedScannerId((current) => candidates.some((candidate) => candidate.id === current)
-        ? current
-        : candidates[0]?.id || '');
     }).catch((teamError) => {
       if (active) setError(teamError.message || 'Unable to load the attendance team.');
     }).finally(() => {
@@ -210,7 +217,7 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
     setError('');
     const reason = manualReasons[participant.attendanceId]?.trim();
     if (!reason) {
-      setError('Enter a reason before correcting attendance.');
+      setError('Select a reason before correcting attendance.');
       return;
     }
     try {
@@ -266,7 +273,8 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
       ]);
       setTeam(members);
       setEligibleScanners(candidates);
-      setSelectedScannerId(candidates[0]?.id || '');
+      setSelectedScannerId('');
+      setTeamSearch('');
     } catch (grantError) {
       setError(grantError.message || 'Unable to authorize this scanner.');
     } finally {
@@ -285,7 +293,9 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
       ]);
       setTeam(members);
       setEligibleScanners(candidates);
-      setSelectedScannerId(candidates[0]?.id || '');
+      setSelectedScannerId((current) => candidates.some((candidate) => candidate.id === current)
+        ? current
+        : '');
     } catch (revokeError) {
       setError(revokeError.message || 'Unable to revoke scanner access.');
     } finally {
@@ -293,10 +303,14 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
     }
   };
 
-  const visibleCandidates = eligibleScanners.filter((candidate) => {
-    const query = teamSearch.trim().toLowerCase();
-    return !query || candidate.name.toLowerCase().includes(query) || candidate.email.toLowerCase().includes(query);
-  });
+  const searchQuery = teamSearch.trim().toLowerCase();
+  const visibleCandidates = searchQuery
+    ? eligibleScanners.filter((candidate) => (
+      candidate.email.toLowerCase().includes(searchQuery)
+      || (candidate.enrollmentNumber || '').includes(searchQuery)
+    ))
+    : [];
+  const selectedScanner = eligibleScanners.find((candidate) => candidate.id === selectedScannerId);
 
   return (
     <section className="attendance-management">
@@ -379,13 +393,50 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
           {!selectedEventId ? <p>Select an event you manage to view its scanners.</p> : teamLoading ? <p role="status">Loading attendance team…</p> : (
             <>
               <div className="attendance-team-add">
-                <label className="attendance-search">
-                  <Search size={16} />
-                  <input value={teamSearch} onChange={(event) => setTeamSearch(event.target.value)} placeholder="Search student coordinators" />
-                </label>
-                <select aria-label="Student coordinator" value={selectedScannerId} onChange={(event) => setSelectedScannerId(event.target.value)} disabled={!visibleCandidates.length}>
-                  {visibleCandidates.length ? visibleCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} · {candidate.email}</option>) : <option value="">No eligible coordinators found</option>}
-                </select>
+                <div className="attendance-team-search">
+                  <label className="attendance-search">
+                    <input
+                      type="search"
+                      value={teamSearch}
+                      onChange={(event) => {
+                        setTeamSearch(event.target.value);
+                        setSelectedScannerId('');
+                      }}
+                      placeholder="Search by email or enrollment number"
+                      autoComplete="off"
+                      aria-label="Search coordinators by email or enrollment number"
+                      aria-expanded={Boolean(searchQuery && !selectedScannerId)}
+                      aria-controls={searchQuery && !selectedScannerId ? 'attendance-scanner-search-results' : undefined}
+                    />
+                    <UserSearch size={16} className="attendance-search-icon" aria-hidden="true" />
+                  </label>
+                  {searchQuery && !selectedScannerId && (
+                    <div className="attendance-team-search-results" id="attendance-scanner-search-results" role="listbox" aria-label="Eligible student coordinators">
+                      {visibleCandidates.length ? visibleCandidates.map((candidate) => (
+                        <button
+                          type="button"
+                          className="attendance-team-search-result"
+                          key={candidate.id}
+                          role="option"
+                          aria-selected="false"
+                          onClick={() => setSelectedScannerId(candidate.id)}
+                        >
+                          <span>{candidate.name}</span>
+                          <small>
+                            {candidate.email}
+                            {candidate.enrollmentNumber && ` · ${candidate.enrollmentNumber}`}
+                          </small>
+                        </button>
+                      )) : <p className="attendance-team-search-empty">No eligible coordinators found.</p>}
+                    </div>
+                  )}
+                  {selectedScanner && (
+                    <p className="attendance-team-selected" role="status">
+                      Selected: {selectedScanner.name} · {selectedScanner.email}
+                      {selectedScanner.enrollmentNumber && ` · ${selectedScanner.enrollmentNumber}`}
+                    </p>
+                  )}
+                </div>
                 <button type="button" className="btn-action-primary" disabled={!selectedScannerId} onClick={handleGrantScanner}>Add Scanner</button>
               </div>
               <div className="dash-table-wrapper">
@@ -443,8 +494,8 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
                     ))}
                   </div>
                   <label className="attendance-search">
-                    <Search size={16} />
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or enrollment" />
+                    <Search size={16} className="attendance-search-icon" aria-hidden="true" />
                   </label>
                 </div>
 
@@ -469,13 +520,16 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
                           {canManage && <td>
                             {participant.registrationStatus === 'REGISTERED' ? (
                               <div className="attendance-row-actions">
-                                <input
+                                <select
                                   value={manualReasons[participant.attendanceId] || ''}
                                   onChange={(event) => setManualReasons((current) => ({ ...current, [participant.attendanceId]: event.target.value }))}
-                                  placeholder="Correction reason"
                                   aria-label={`Correction reason for ${participant.studentName}`}
-                                  maxLength={500}
-                                />
+                                >
+                                  <option value="">Select a reason</option>
+                                  {MANUAL_ATTENDANCE_REASONS.map((reason) => (
+                                    <option key={reason} value={reason}>{reason}</option>
+                                  ))}
+                                </select>
                                 <button type="button" className="attendance-icon-button attendance-icon-button--present" title="Mark Present" aria-label={`Mark ${participant.studentName} present`} disabled={participant.attendanceStatus} onClick={() => handleManualUpdate(participant, true)}><UserCheck size={17} /></button>
                                 <button type="button" className="attendance-icon-button attendance-icon-button--absent" title="Mark Absent" aria-label={`Mark ${participant.studentName} absent`} disabled={!participant.attendanceStatus} onClick={() => handleManualUpdate(participant, false)}><UserX size={17} /></button>
                               </div>
