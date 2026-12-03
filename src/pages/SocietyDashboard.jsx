@@ -7,6 +7,7 @@ import SocietyEventsSection from '../components/SocietyEventsSection';
 import SocietyCoordinators from '../components/SocietyCoordinators';
 import StoriesBar from '../components/StoriesBar';
 import CreateEventModal from '../components/CreateEventModal';
+import { getApprovedVenueBookings } from '../api/venueBookings.js';
 import './SocietyDashboard.css';
 
 function normalizeSociety(s, idx) {
@@ -62,6 +63,9 @@ function normalizeSociety(s, idx) {
 export default function SocietyDashboard({ clubId, user, onNavigateBack }) {
   const [showCreateEvent, setShowCreateEvent] = useState(false);
   const [allDbSocieties, setAllDbSocieties] = useState([]);
+  const [approvedBookings, setApprovedBookings] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +78,22 @@ export default function SocietyDashboard({ clubId, user, onNavigateBack }) {
       })
       .catch(() => {});
     return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getApprovedVenueBookings()
+      .then(({ bookings }) => {
+        if (active) setApprovedBookings(bookings);
+      })
+      .catch((loadError) => {
+        if (active) setEventsError(loadError.message || 'Unable to load society events.');
+      })
+      .finally(() => {
+        if (active) setEventsLoading(false);
+      });
+
+    return () => { active = false; };
   }, []);
 
   const society = useMemo(() => {
@@ -101,6 +121,12 @@ export default function SocietyDashboard({ clubId, user, onNavigateBack }) {
 
     return null;
   }, [clubId, allDbSocieties]);
+
+  const societyBookings = useMemo(() => {
+    if (!society) return [];
+    const societyId = society.dbId ?? society.id;
+    return approvedBookings.filter((booking) => String(booking.hostClub) === String(societyId));
+  }, [approvedBookings, society]);
 
   if (!society) {
     return (
@@ -145,7 +171,10 @@ export default function SocietyDashboard({ clubId, user, onNavigateBack }) {
       {/* Header Section with Logo and Basic Info */}
       <section className="society-header-section">
         <div className="section-container">
-          <SocietyHeader society={society} />
+          <SocietyHeader
+            society={society}
+            eventCount={eventsLoading || eventsError ? null : societyBookings.length}
+          />
         </div>
       </section>
 
@@ -162,6 +191,9 @@ export default function SocietyDashboard({ clubId, user, onNavigateBack }) {
       {/* Events & Activities Section */}
       <SocietyEventsSection
         society={society}
+        bookings={societyBookings}
+        loading={eventsLoading}
+        error={eventsError}
         isCoordinator={isCoordinator}
         onCreateEvent={() => setShowCreateEvent(true)}
       />

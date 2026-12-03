@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserQRCodeReader } from '@zxing/browser';
-import { Download, ScanLine, UserCheck, UserSearch, UserX } from 'lucide-react';
+import { Download, ScanLine, Search, UserCheck, UserSearch, UserX } from 'lucide-react';
 import {
   downloadAttendanceExport,
   getAttendanceEvents,
@@ -16,6 +16,14 @@ import './AttendanceManagementPage.css';
 
 const FILTERS = ['All', 'Present', 'Absent'];
 const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'];
+const MANUAL_ATTENDANCE_REASONS = [
+  'Online event',
+  "Student's QR code not working",
+  'Internet or connectivity issue',
+  'Camera or device issue',
+  'Event organizer requested correction',
+  'Other attendance issue',
+];
 
 function parsePassToken(text) {
   try {
@@ -209,7 +217,7 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
     setError('');
     const reason = manualReasons[participant.attendanceId]?.trim();
     if (!reason) {
-      setError('Enter a reason before correcting attendance.');
+      setError('Select a reason before correcting attendance.');
       return;
     }
     try {
@@ -512,13 +520,16 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
                           {canManage && <td>
                             {participant.registrationStatus === 'REGISTERED' ? (
                               <div className="attendance-row-actions">
-                                <input
+                                <select
                                   value={manualReasons[participant.attendanceId] || ''}
                                   onChange={(event) => setManualReasons((current) => ({ ...current, [participant.attendanceId]: event.target.value }))}
-                                  placeholder="Correction reason"
                                   aria-label={`Correction reason for ${participant.studentName}`}
-                                  maxLength={500}
-                                />
+                                >
+                                  <option value="">Select a reason</option>
+                                  {MANUAL_ATTENDANCE_REASONS.map((reason) => (
+                                    <option key={reason} value={reason}>{reason}</option>
+                                  ))}
+                                </select>
                                 <button type="button" className="attendance-icon-button attendance-icon-button--present" title="Mark Present" aria-label={`Mark ${participant.studentName} present`} disabled={participant.attendanceStatus} onClick={() => handleManualUpdate(participant, true)}><UserCheck size={17} /></button>
                                 <button type="button" className="attendance-icon-button attendance-icon-button--absent" title="Mark Absent" aria-label={`Mark ${participant.studentName} absent`} disabled={!participant.attendanceStatus} onClick={() => handleManualUpdate(participant, false)}><UserX size={17} /></button>
                               </div>

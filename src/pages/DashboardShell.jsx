@@ -21,45 +21,17 @@ import { CertificateManagementPage, MyCertificatesPage } from './CertificatePage
 import './DashboardShell.css';
 
 function IconAction({ label, tooltip, icon: Icon, onClick, disabled = false }) {
-  const [touchTooltip, setTouchTooltip] = useState(false);
-  const pressTimer = useRef(null);
-
-  const clearPress = () => {
-    if (pressTimer.current) window.clearTimeout(pressTimer.current);
-  };
-
-  const onPointerDown = (event) => {
-    if (event.pointerType !== 'touch') return;
-    clearPress();
-    pressTimer.current = window.setTimeout(() => setTouchTooltip(true), 450);
-  };
-
-  const onPointerUp = () => {
-    clearPress();
-  };
-
   return (
-    <span
-      className={`registered-action-tooltip ${touchTooltip ? 'is-touch-visible' : ''}`}
-      onPointerLeave={() => setTouchTooltip(false)}
-      onPointerCancel={() => setTouchTooltip(false)}
+    <button
+      className="registered-action-button"
+      type="button"
+      aria-label={label}
+      title={tooltip}
+      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
     >
-      <button
-        className="registered-action-button"
-        type="button"
-        aria-label={tooltip}
-        title={tooltip}
-        disabled={disabled}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onBlur={() => setTouchTooltip(false)}
-        onClick={disabled ? undefined : onClick}
-      >
-        <Icon size={18} strokeWidth={2} aria-hidden="true" />
-      </button>
-      <span className="registered-action-tooltip-label" role="tooltip">{tooltip}</span>
-    </span>
+      <Icon size={18} strokeWidth={2} aria-hidden="true" />
+    </button>
   );
 }
 
