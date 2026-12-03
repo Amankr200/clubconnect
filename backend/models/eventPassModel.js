@@ -1,6 +1,5 @@
 const crypto = require('crypto');
 const db = require('../db');
-const trustedDeviceModel = require('./trustedDeviceModel');
 
 class EventPassError extends Error {
   constructor(code, message) {
@@ -77,7 +76,7 @@ function formatPass(row, includeToken = false) {
     qrStatus,
   };
 
-  void includeToken;
+  if (includeToken && qrStatus === 'active') pass.passToken = row.pass_token;
   return pass;
 }
 
@@ -153,104 +152,9 @@ async function findAllForStudent(studentId) {
   return result.rows.map((row) => formatPass(row));
 }
 
-function signCredential(nonce) {
-  const secret = process.env.QR_CREDENTIAL_SECRET || process.env.JWT_SECRET || 'clubconnect_super_secret_jwt_key_2026';
-  return crypto.createHmac('sha256', secret).update(nonce).digest('hex');
-}
-
-function verifyCredential(credential) {
-  if (typeof credential !== 'string') return null;
-  const parts = credential.split('.');
-  if (parts.length !== 2 || !/^[a-f0-9]{64}$/i.test(parts[0]) || !/^[a-f0-9]{64}$/i.test(parts[1])) return null;
-  const expected = signCredential(parts[0].toLowerCase());
-  const supplied = Buffer.from(parts[1], 'hex');
-  const actual = Buffer.from(expected, 'hex');
-  return supplied.length === actual.length && crypto.timingSafeEqual(supplied, actual) ? parts[0].toLowerCase() : null;
-}
-
-async function issueCredential(registrationId, studentId, deviceId, challengeId, challenge, signature) {
-  if (!Number.isSafeInteger(registrationId) || registrationId <= 0) {
-    throw new EventPassError('REGISTRATION_NOT_FOUND', 'Registration not found.');
-  }
-  const client = await db.pool.connect();
-  try {
-    await client.query('BEGIN');
-    await trustedDeviceModel.consumeChallengeForCredential(
-      client,
-      studentId,
-      deviceId,
-      challengeId,
-      challenge,
-      signature,
-    );
-
-    const result = await client.query(
-      `SELECT pass.id AS pass_id,
-              pass.registration_id,
-              registration.event_id,
-              registration.registration_status,
-              booking.attendance_start_time,
-              booking.attendance_end_time
-       FROM event_passes AS pass
-       JOIN event_registrations AS registration ON registration.id = pass.registration_id
-       JOIN venue_bookings AS booking ON booking.id = registration.event_id
-       WHERE pass.registration_id = $1
-         AND registration.student_id = $2
-       FOR UPDATE OF pass, registration
-       FOR SHARE OF booking`,
-      [registrationId, studentId],
-    );
-    const row = result.rows[0];
-    if (!row) throw new EventPassError('REGISTRATION_NOT_FOUND', 'Registration not found.');
-    if (row.registration_status !== 'REGISTERED') {
-      throw new EventPassError('REGISTRATION_INACTIVE', 'An active registration is required to view this pass.');
-    }
-
-    const window = getAttendanceWindow(row);
-    if (getQrStatus(window.start, window.end) !== 'active') {
-      throw new EventPassError('QR_NOT_ACTIVE', 'The QR attendance window is not active.');
-    }
-
-    const nonce = crypto.randomBytes(32).toString('hex');
-    const inserted = await client.query(
-      `INSERT INTO qr_credentials
-         (nonce, pass_id, registration_id, event_id, issued_at, expires_at)
-       VALUES ($1, $2, $3, $4, NOW(), NOW() + INTERVAL '15 seconds')
-       RETURNING nonce, issued_at, expires_at`,
-      [nonce, row.pass_id, row.registration_id, row.event_id],
-    );
-    const credentialRow = inserted.rows[0];
-    const credential = `${nonce}.${signCredential(nonce)}`;
-    await client.query(
-      `DELETE FROM trusted_device_challenges
-       WHERE expires_at < NOW() - INTERVAL '5 minutes'
-          OR (used_at IS NOT NULL AND used_at < NOW() - INTERVAL '5 minutes')`,
-    );
-    await client.query(
-      `DELETE FROM qr_credentials
-       WHERE expires_at < NOW() - INTERVAL '1 day'`,
-    );
-    await client.query('COMMIT');
-    return {
-      credential,
-      issuedAt: credentialRow.issued_at,
-      expiresAt: credentialRow.expires_at,
-      validitySeconds: 15,
-    };
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 module.exports = {
   EventPassError,
   ensureForRegistration,
   getForStudent,
   findAllForStudent,
-  issueCredential,
-  verifyCredential,
-  signCredential,
 };

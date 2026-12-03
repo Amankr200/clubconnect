@@ -57,11 +57,11 @@ export async function revokeAttendanceScanner(token, eventId, permissionId) {
   }));
 }
 
-export async function scanAttendance(token, credential) {
+export async function scanAttendance(token, passToken) {
   return parseJsonResponse(await fetch(`${API_BASE}/attendance/scan`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ credential }),
+    body: JSON.stringify({ passToken }),
   }));
 }
 

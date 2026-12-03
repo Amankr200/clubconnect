@@ -519,30 +519,6 @@ function formatIssueDate(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function formatCertificateId({ eventDate, societyName, eventId, enrollmentNumber }) {
-  const date = String(eventDate || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T|\s)/);
-  if (!date) throw new CertificateError('INVALID_EVENT_DATE', 'Event date must use YYYY-MM-DD format.');
-  const [, year, month, day] = date;
-  const parsedDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (parsedDate.toISOString().slice(0, 10) !== `${year}-${month}-${day}`) {
-    throw new CertificateError('INVALID_EVENT_DATE', 'Event date must be a valid calendar date.');
-  }
-
-  const clubName = String(societyName || '')
-    .normalize('NFKD')
-    .toUpperCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^A-Z0-9-]/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
-  if (!clubName || !/^[0-9a-f-]{36}$/i.test(String(eventId || ''))
-    || !/^\d+$/.test(String(enrollmentNumber ?? ''))) {
-    throw new CertificateError('INVALID_CERTIFICATE_DATA', 'Event, society, and enrollment data are required to issue a certificate.');
-  }
-
-  return `bpit/${year}/${month}/${clubName}/${eventId}/${enrollmentNumber}`;
-}
-
 function makeCertificateValues(row, certificateId, issuedAt = new Date()) {
   const signatory = row.faculty_coordinator || {};
   return {
@@ -607,12 +583,7 @@ async function enqueueEligibleCertificates() {
   for (const row of eligible.rows) {
     const issuedAt = new Date();
     const token = crypto.randomBytes(32).toString('hex');
-    const certificateId = formatCertificateId({
-      eventDate: row.event_date,
-      societyName: row.society_name,
-      eventId: row.event_id,
-      enrollmentNumber: row.student_id,
-    });
+    const certificateId = `CC-${token}`;
     const fieldValues = makeCertificateValues(row, certificateId, issuedAt);
     const templateSnapshot = {
       name: row.template_name,
@@ -825,19 +796,8 @@ async function reissue(user, certificateId, reason) {
       'SELECT * FROM certificate_templates WHERE id = $1',
       [previous.template_version_id],
     ).then((result) => result.rows[0]);
-    const identityResult = await client.query(
-      `SELECT event.date AS event_date, event.id AS event_id, society.name AS society_name,
-         student.enrollment_id AS enrollment_number
-       FROM venue_bookings AS event
-       JOIN societies AS society ON society.id = event.host_club
-       JOIN students AS student ON student.enrollment_id = $2
-       WHERE event.id = $1`,
-      [previous.event_id, previous.student_id],
-    );
-    const identity = identityResult.rows[0];
-    if (!identity) throw new CertificateError('CERTIFICATE_NOT_FOUND', 'Certificate event or student not found.');
     const token = crypto.randomBytes(32).toString('hex');
-    const newCertificateId = formatCertificateId(identity);
+    const newCertificateId = `CC-${token}`;
     const issuedAt = new Date();
     const fieldValues = {
       ...previous.field_values,
@@ -913,7 +873,6 @@ async function retryFailed(user, certificateId) {
 
 module.exports = {
   CertificateError,
-  formatCertificateId,
   validateTemplateConfig,
   decodeBackground,
   createPdf,

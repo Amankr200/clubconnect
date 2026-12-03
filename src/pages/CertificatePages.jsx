@@ -31,7 +31,7 @@ const SAMPLE_VALUES = {
   society_name: 'ACM Society',
   event_date: '20 October 2026',
   issue_date: '11 November 2026',
-  certificate_id: 'bpit/2026/01/ROBOTICS-SOCIETY/00000000-0000-0000-0000-000000000000/12345678',
+  certificate_id: 'CC-PREVIEW-123456',
   signatory_name: 'Dr. Ananya Sharma',
   signatory_designation: 'Faculty Coordinator',
 };

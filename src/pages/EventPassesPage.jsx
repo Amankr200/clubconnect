@@ -1,21 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import {
-  getEventPass,
-  getMyEventPasses,
-  getTrustedDeviceStatus,
-  registerTrustedDevice,
-  createTrustedDeviceChallenge,
-  issueQrCredential,
-  revokeTrustedDevice,
-} from '../api/eventPasses.js';
-import {
-  getLocalDevice,
-  createAndStoreLocalDevice,
-  setLocalDeviceId,
-  clearLocalDevice,
-  signChallenge,
-} from '../utils/trustedDevice.js';
+import { getEventPass, getMyEventPasses } from '../api/eventPasses.js';
 import './EventPassesPage.css';
 
 function passStatusLabel(status) {
@@ -32,10 +17,6 @@ export default function EventPassesPage({ token }) {
   const [loadingPass, setLoadingPass] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(Date.now());
-  const [trustedDevice, setTrustedDevice] = useState(null);
-  const [localDevice, setLocalDevice] = useState(null);
-  const [credential, setCredential] = useState(null);
-  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -45,20 +26,6 @@ export default function EventPassesPage({ token }) {
       .finally(() => { if (active) setLoadingList(false); });
     return () => { active = false; };
   }, [token]);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([getTrustedDeviceStatus(token), getLocalDevice()])
-      .then(([status, device]) => {
-        if (!active) return;
-        setTrustedDevice(status.device);
-        setLocalDevice(device || null);
-      })
-      .catch((loadError) => {
-        if (active) setError(loadError.message || 'Unable to load trusted-device status.');
-      });
-    return () => { active = false; };
-  }, [token, refreshTick]);
 
   useEffect(() => {
     if (!selectedRegistrationId) return undefined;
@@ -79,8 +46,10 @@ export default function EventPassesPage({ token }) {
 
     setLoadingPass(true);
     loadPass();
+    const poll = selectedPass?.qrStatus === 'closed' ? null : window.setInterval(loadPass, 10000);
     return () => {
       active = false;
+      if (poll) window.clearInterval(poll);
     };
   }, [token, selectedRegistrationId, selectedPass?.qrStatus]);
 
@@ -89,76 +58,6 @@ export default function EventPassesPage({ token }) {
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(clock);
   }, [selectedRegistrationId]);
-
-  useEffect(() => {
-    if (!selectedRegistrationId || !selectedPass?.qrActive || !trustedDevice?.id) return undefined;
-    if (!localDevice?.privateKey || localDevice.deviceId !== trustedDevice.id) return undefined;
-
-    let active = true;
-    let timer = null;
-    const refreshCredential = async () => {
-      try {
-        const challenge = await createTrustedDeviceChallenge(token, trustedDevice.id);
-        const signature = await signChallenge(challenge.challenge);
-        const result = await issueQrCredential(token, selectedRegistrationId, {
-          deviceId: trustedDevice.id,
-          challengeId: challenge.challengeId,
-          challenge: challenge.challenge,
-          signature,
-        });
-        if (!active) return;
-        setCredential(result);
-        setError('');
-        const expires = new Date(result.expiresAt).getTime();
-        const delay = Math.max(100, expires - Date.now() - 1200);
-        timer = window.setTimeout(refreshCredential, delay);
-      } catch (refreshError) {
-        if (!active) return;
-        if (refreshError.code === 'DEVICE_NOT_ACTIVE' || refreshError.code === 'CHALLENGE_REUSED') {
-          setRefreshTick((tick) => tick + 1);
-        } else {
-          setError(refreshError.message || 'Unable to refresh the QR credential.');
-        }
-      }
-    };
-    refreshCredential();
-    return () => {
-      active = false;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [token, selectedRegistrationId, selectedPass?.qrActive, trustedDevice?.id, localDevice?.deviceId, refreshTick]);
-
-  const enrolDevice = async () => {
-    try {
-      setLoadingPass(true);
-      await clearLocalDevice();
-      const local = await createAndStoreLocalDevice();
-      const registered = await registerTrustedDevice(token, local.publicKeyJwk, local.deviceLabel);
-      await setLocalDeviceId(registered.device.id);
-      setLocalDevice(await getLocalDevice());
-      setTrustedDevice(registered.device);
-      setRefreshTick((tick) => tick + 1);
-      setError('');
-    } catch (registrationError) {
-      setError(registrationError.message || 'Unable to register this trusted device.');
-    } finally {
-      setLoadingPass(false);
-    }
-  };
-
-  const revokeDevice = async () => {
-    if (!trustedDevice?.id) return;
-    try {
-      await revokeTrustedDevice(token, trustedDevice.id);
-      await clearLocalDevice();
-      setTrustedDevice(null);
-      setLocalDevice(null);
-      setCredential(null);
-      setError('');
-    } catch (revokeError) {
-      setError(revokeError.message || 'Unable to revoke this trusted device.');
-    }
-  };
 
   const openPass = (registrationId) => {
     setError('');
@@ -169,10 +68,7 @@ export default function EventPassesPage({ token }) {
   const isExpired = selectedPass?.attendanceEndTime
     ? now >= new Date(selectedPass.attendanceEndTime).getTime()
     : false;
-  const credentialExpired = credential?.expiresAt
-    ? now >= new Date(credential.expiresAt).getTime()
-    : true;
-  const isQrActive = Boolean(selectedPass?.qrActive && credential?.credential && !credentialExpired);
+  const isQrActive = Boolean(selectedPass?.qrActive && selectedPass.passToken && !isExpired);
   const qrStatus = isExpired ? 'closed' : selectedPass?.qrStatus;
   const sortedPasses = useMemo(() => {
     const today = new Date();
@@ -220,27 +116,13 @@ export default function EventPassesPage({ token }) {
             <div className="event-pass-qr" aria-live="polite">
               {isQrActive ? (
                 <QRCodeSVG
-                  value={JSON.stringify({
-                    credential: credential.credential,
-                    issuedAt: credential.issuedAt,
-                    expiresAt: credential.expiresAt,
-                  })}
+                  value={JSON.stringify({ passToken: selectedPass.passToken })}
                   size={240}
                   level="H"
                   title="Event pass QR code"
                 />
               ) : (
-                <p>{selectedPass?.qrActive ? 'Trusted-device authentication required or QR is refreshing…' : passStatusLabel(qrStatus)}</p>
-              )}
-              {selectedPass?.qrActive && (!trustedDevice || !localDevice?.privateKey || localDevice?.deviceId !== trustedDevice?.id) && (
-                <button className="btn-action-primary" type="button" onClick={enrolDevice}>
-                  Register or re-enrol this trusted device
-                </button>
-              )}
-              {trustedDevice && (
-                <button className="btn-outline" type="button" onClick={revokeDevice}>
-                  Revoke trusted device
-                </button>
+                <p>{passStatusLabel(qrStatus)}</p>
               )}
             </div>
           </article>
