@@ -332,11 +332,6 @@
   gap: 0.45rem;
 }
 
-.registered-action-tooltip {
-  position: relative;
-  display: inline-flex;
-}
-
 .registered-action-button {
   width: 36px;
   height: 36px;
@@ -366,37 +361,6 @@
   opacity: 0.42;
   cursor: not-allowed;
   box-shadow: none;
-}
-
-.registered-action-tooltip-label {
-  position: absolute;
-  z-index: 30;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  width: max-content;
-  max-width: 220px;
-  padding: 0.38rem 0.55rem;
-  border-radius: 5px;
-  background: #20242b;
-  color: #fff;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition: opacity 0.12s ease 0.45s, transform 0.12s ease 0.45s, visibility 0s linear 0.57s;
-}
-
-.registered-action-tooltip:hover .registered-action-tooltip-label,
-.registered-action-tooltip:focus-within .registered-action-tooltip-label,
-.registered-action-tooltip.is-touch-visible .registered-action-tooltip-label {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
 }
 
 .registered-events-mobile {

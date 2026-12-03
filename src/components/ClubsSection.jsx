@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { clubs as staticClubs, categories } from '../data/clubs';
+import { getApprovedVenueBookings } from '../api/venueBookings.js';
 import './ClubsSection.css';
 
 function normalizeSociety(s, idx) {
@@ -38,7 +39,6 @@ function normalizeSociety(s, idx) {
     gradTo: s.gradTo || catMeta.gradTo,
     emoji: s.emoji || catMeta.emoji,
     members: s.members || 50,
-    events: s.events || 3,
     founded: s.founded || 2026,
     tags: Array.isArray(s.tags) && s.tags.length > 0 ? s.tags : [s.category || 'Society', 'BPIT'],
     head: s.head || studentObj.name || 'Student Lead',
@@ -55,6 +55,9 @@ export default function ClubsSection({ onNavigateSociety }) {
   const [search, setSearch] = useState('');
   const [sortDirection, setSortDirection] = useState('asc');
   const [allClubs, setAllClubs] = useState(staticClubs);
+  const [approvedBookings, setApprovedBookings] = useState([]);
+  const [eventCountsLoading, setEventCountsLoading] = useState(true);
+  const [eventCountsError, setEventCountsError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +83,31 @@ export default function ClubsSection({ onNavigateSociety }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    getApprovedVenueBookings()
+      .then(({ bookings }) => {
+        if (active) setApprovedBookings(bookings);
+      })
+      .catch((loadError) => {
+        if (active) setEventCountsError(loadError.message || 'Unable to load event counts.');
+      })
+      .finally(() => {
+        if (active) setEventCountsLoading(false);
+      });
+
+    return () => { active = false; };
+  }, []);
+
+  const eventCounts = useMemo(() => {
+    const counts = new Map();
+    approvedBookings.forEach(({ hostClub }) => {
+      const societyId = String(hostClub);
+      counts.set(societyId, (counts.get(societyId) || 0) + 1);
+    });
+    return counts;
+  }, [approvedBookings]);
 
   const filtered = allClubs.filter(c => {
     const matchCat = activeCategory === 'All' || c.category === activeCategory;
@@ -164,6 +192,7 @@ export default function ClubsSection({ onNavigateSociety }) {
           Showing <strong>{filtered.length}</strong> {activeCategory !== 'All' ? activeCategory : ''} clubs
           {search && <> matching "<em>{search}</em>"</>}
         </div>
+        {eventCountsError && <p className="clubs-count" role="alert">{eventCountsError}</p>}
 
         {/* Grid */}
         {filtered.length === 0 ? (
@@ -180,6 +209,9 @@ export default function ClubsSection({ onNavigateSociety }) {
               <ClubCard
                 key={club.id}
                 club={club}
+                eventCount={eventCountsLoading || eventCountsError
+                  ? null
+                  : eventCounts.get(String(club.dbId ?? club.id)) ?? 0}
                 onNavigateSociety={onNavigateSociety}
               />
             ))}
@@ -190,7 +222,7 @@ export default function ClubsSection({ onNavigateSociety }) {
   );
 }
 
-function ClubCard({ club, onNavigateSociety }) {
+function ClubCard({ club, eventCount, onNavigateSociety }) {
   const catColor = {
     Technical: '#3B82F6',
     Cultural: '#EC4899',
@@ -209,7 +241,7 @@ function ClubCard({ club, onNavigateSociety }) {
 
       <div className="club-card-inner">
         {/* Avatar */}
-        <div className="club-avatar" style={{ background: `linear-gradient(135deg, ${club.gradFrom}, ${club.gradTo})` }}>
+        <div className="club-avatar">
           {club.logo ? (
             <img className="club-avatar-image" src={club.logo} alt={`${club.name} logo`} />
           ) : (
@@ -236,7 +268,7 @@ function ClubCard({ club, onNavigateSociety }) {
               <span className="cs-label">Members</span>
             </div>
             <div className="club-stat">
-              <span className="cs-num">{club.events}</span>
+              <span className="cs-num">{eventCount ?? '—'}</span>
               <span className="cs-label">Events</span>
             </div>
           </div>

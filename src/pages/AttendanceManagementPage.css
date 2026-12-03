@@ -280,6 +280,17 @@
   justify-content: flex-start;
 }
 
+.attendance-row-actions select {
+  min-width: 190px;
+  max-width: 250px;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-body);
+  font: inherit;
+}
+
 .attendance-icon-button {
   display: inline-grid;
   place-items: center;
