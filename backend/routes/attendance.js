@@ -102,7 +102,7 @@ router.post(
   createRateLimit({ windowMs: 60 * 1000, max: 120, code: 'SCAN_RATE_LIMITED', message: 'Too many scan requests. Please slow down.' }),
   async (req, res) => {
     try {
-      const result = await attendanceModel.recordScan(req.body?.credential || req.body?.passToken, req.user);
+      const result = await attendanceModel.recordScan(req.body?.credential, req.user);
       return res.json({ success: true, message: 'Attendance marked successfully.', attendance: result });
     } catch (error) {
       return sendAttendanceError(res, error);

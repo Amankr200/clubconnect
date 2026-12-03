@@ -13,6 +13,20 @@ function base64UrlDecode(value) {
   return Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 }
 
+function p1363SignatureToDer(signature) {
+  if (signature.length !== 64) return signature;
+  const encodeInteger = (value) => {
+    let bytes = value;
+    while (bytes.length > 1 && bytes[0] === 0) bytes = bytes.subarray(1);
+    if (bytes[0] & 0x80) bytes = Buffer.concat([Buffer.from([0]), bytes]);
+    return Buffer.concat([Buffer.from([0x02, bytes.length]), bytes]);
+  };
+  const r = encodeInteger(signature.subarray(0, 32));
+  const s = encodeInteger(signature.subarray(32, 64));
+  const content = Buffer.concat([r, s]);
+  return Buffer.concat([Buffer.from([0x30, content.length]), content]);
+}
+
 function validatePublicKeyJwk(publicKeyJwk) {
   if (!publicKeyJwk
     || publicKeyJwk.kty !== 'EC'
@@ -130,7 +144,8 @@ function verifyChallengeSignature(publicKeyJwk, challenge, signature) {
   } catch {
     throw new TrustedDeviceError('INVALID_PUBLIC_KEY', 'The trusted public key is invalid.');
   }
-  if (!crypto.verify('sha256', challengeBytes, publicKey, signatureBytes)) {
+  const normalizedSignature = p1363SignatureToDer(signatureBytes);
+  if (!crypto.verify('sha256', challengeBytes, publicKey, normalizedSignature)) {
     throw new TrustedDeviceError('CHALLENGE_SIGNATURE_INVALID', 'The challenge signature is invalid.');
   }
 }

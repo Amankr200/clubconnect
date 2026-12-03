@@ -361,27 +361,6 @@ async function recordScan(qrCredential, scanner) {
   let transactionOpen = true;
   try {
     await client.query('BEGIN');
-    const redeemResult = await client.query(
-      `UPDATE qr_credentials
-       SET redeemed_at = NOW(), redeemed_by = $2
-       WHERE nonce = $1
-         AND redeemed_at IS NULL
-         AND expires_at > NOW()
-       RETURNING id, expires_at`,
-      [nonce, scanner.id],
-    );
-    if (!redeemResult.rows[0]) {
-      const credentialState = await client.query(
-        `SELECT redeemed_at, expires_at FROM qr_credentials WHERE nonce = $1`,
-        [nonce],
-      );
-      if (!credentialState.rows[0]) throw new AttendanceError('INVALID_TOKEN', 'No event pass matches this QR credential.');
-      if (credentialState.rows[0].redeemed_at) {
-        throw new AttendanceError('ALREADY_MARKED', 'This QR credential has already been redeemed.');
-      }
-      throw new AttendanceError('QR_CREDENTIAL_EXPIRED', 'This QR credential has expired. Ask the student to refresh.');
-    }
-
     const result = await client.query(
       `SELECT
          credential.registration_id,
@@ -444,6 +423,27 @@ async function recordScan(qrCredential, scanner) {
     }
     if (now < start) throw new AttendanceError('ATTENDANCE_WINDOW_NOT_OPEN', 'The attendance window has not opened yet.');
     if (now > end) throw new AttendanceError('ATTENDANCE_WINDOW_CLOSED', 'The attendance window has closed.');
+
+    const redeemResult = await client.query(
+      `UPDATE qr_credentials
+       SET redeemed_at = NOW(), redeemed_by = $2
+       WHERE nonce = $1
+         AND redeemed_at IS NULL
+         AND expires_at > NOW()
+       RETURNING id, expires_at`,
+      [nonce, scanner.id],
+    );
+    if (!redeemResult.rows[0]) {
+      const credentialState = await client.query(
+        `SELECT redeemed_at, expires_at FROM qr_credentials WHERE nonce = $1`,
+        [nonce],
+      );
+      if (!credentialState.rows[0]) throw new AttendanceError('INVALID_TOKEN', 'No event pass matches this QR credential.');
+      if (credentialState.rows[0].redeemed_at) {
+        throw new AttendanceError('ALREADY_MARKED', 'This QR credential has already been redeemed.');
+      }
+      throw new AttendanceError('QR_CREDENTIAL_EXPIRED', 'This QR credential has expired. Ask the student to refresh.');
+    }
 
     const attendanceId = await ensureForRegistration(client, row.registration_id);
     const attendanceResult = await client.query(
