@@ -40,15 +40,27 @@ router.post('/society-registrations', async (req, res) => {
   }
 });
 
-// Admin-only endpoints below
+// Authenticated user-management endpoints below
 router.use(requireAuth);
 
-router.use((req, res, next) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ message: 'Access restricted to administrators.' });
+const MANAGEABLE_ROLES = {
+  admin: USER_ROLES,
+  faculty_coordinator: new Set(['student_coordinator']),
+  hod: new Set(['student_coordinator', 'faculty_coordinator']),
+  principal: new Set(['student_coordinator', 'faculty_coordinator']),
+  dean: new Set(['student_coordinator', 'faculty_coordinator']),
+};
+
+function getManageableRoles(role) {
+  return MANAGEABLE_ROLES[role] || new Set();
+}
+
+function authorizeUserManagement(req, res, next) {
+  if (getManageableRoles(req.user.role).size === 0) {
+    return res.status(403).json({ message: 'You do not have permission to manage users.' });
   }
   next();
-});
+}
 
 function getUserPayload(user) {
   return {
@@ -57,15 +69,17 @@ function getUserPayload(user) {
     email: user.email,
     role: user.role,
     department: user.department,
+    parent: user.parent,
     societyId: user.societyId,
   };
 }
 
-// GET /api/admin/users - List existing non-student accounts for user management
-router.get('/users', async (_req, res) => {
+// GET /api/admin/users - List users manageable by the current role
+router.get('/users', authorizeUserManagement, async (req, res) => {
   try {
     const users = await userModel.findAllUsers();
-    res.json({ users: users.map(getUserPayload) });
+    const manageableRoles = getManageableRoles(req.user.role);
+    res.json({ users: users.filter((user) => manageableRoles.has(user.role)).map(getUserPayload) });
   } catch (err) {
     console.error('[/api/admin/users GET]', err);
     res.status(500).json({ message: 'Failed to fetch users.' });
@@ -73,7 +87,7 @@ router.get('/users', async (_req, res) => {
 });
 
 // PATCH /api/admin/users/:id - Update an existing user account
-router.patch('/users/:id', async (req, res) => {
+router.patch('/users/:id', authorizeUserManagement, async (req, res) => {
   try {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -88,7 +102,8 @@ router.patch('/users/:id', async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (!USER_ROLES.has(role)) {
+    const manageableRoles = getManageableRoles(req.user.role);
+    if (!manageableRoles.has(role)) {
       return res.status(400).json({ message: 'Select a valid role.' });
     }
     if (password && password.length < 8) {
@@ -99,6 +114,11 @@ router.patch('/users/:id', async (req, res) => {
     }
     if (societyId !== null && !(await societyModel.findSocietyById(societyId))) {
       return res.status(400).json({ message: 'Selected society was not found.' });
+    }
+
+    const existingUser = await userModel.findById(req.params.id);
+    if (!existingUser || !manageableRoles.has(existingUser.role)) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const passwordHash = password ? await bcrypt.hash(password, 12) : null;
@@ -125,10 +145,14 @@ router.patch('/users/:id', async (req, res) => {
 });
 
 // DELETE /api/admin/users/:id - Delete an existing user account
-router.delete('/users/:id', async (req, res) => {
+router.delete('/users/:id', authorizeUserManagement, async (req, res) => {
   try {
     if (req.params.id === req.user.id) {
       return res.status(400).json({ message: 'You cannot delete your own admin account.' });
+    }
+    const existingUser = await userModel.findById(req.params.id);
+    if (!existingUser || !getManageableRoles(req.user.role).has(existingUser.role)) {
+      return res.status(404).json({ message: 'User not found.' });
     }
     const deletedUser = await userModel.deleteUser(req.params.id);
     if (!deletedUser) {
@@ -143,7 +167,7 @@ router.delete('/users/:id', async (req, res) => {
 
 
 // POST /api/admin/users - Create a new user account
-router.post('/users', async (req, res) => {
+router.post('/users', authorizeUserManagement, async (req, res) => {
   try {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -161,7 +185,7 @@ router.post('/users', async (req, res) => {
     if (password.length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters.' });
     }
-    if (!USER_ROLES.has(role)) {
+    if (!getManageableRoles(req.user.role).has(role)) {
       return res.status(400).json({ message: 'Select a valid role.' });
     }
     if (department.length > 100) {
@@ -193,10 +217,11 @@ router.post('/users', async (req, res) => {
         email: coordinator.email,
         role: coordinator.role,
         department: coordinator.department,
+        parent: coordinator.parent,
         societyId: coordinator.societyId,
         societyName: society?.name || '',
       },
-      message: 'Faculty coordinator account created successfully.',
+      message: 'User account created successfully.',
     });
   } catch (err) {
     if (err.code === '23505') {
@@ -205,6 +230,14 @@ router.post('/users', async (req, res) => {
     console.error('[/api/admin/users POST]', err);
     return res.status(500).json({ message: 'Failed to create faculty coordinator account.' });
   }
+});
+
+// Admin-only endpoints below
+router.use((req, res, next) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ message: 'Access restricted to administrators.' });
+  }
+  next();
 });
 
 // POST /api/admin/societies - Direct creation of a new society by Admin

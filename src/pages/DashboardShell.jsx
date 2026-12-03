@@ -59,6 +59,13 @@ export default function DashboardShell({ onNavigateHome }) {
   const [isAddSocietyModalOpen, setIsAddSocietyModalOpen] = useState(false);
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState(false);
   const [isUserManagementModalOpen, setIsUserManagementModalOpen] = useState(false);
+  const manageableUserRoles = user?.role === 'admin'
+    ? ['admin', 'student_coordinator', 'faculty_coordinator', 'hod', 'principal', 'dean']
+    : ['hod', 'dean', 'principal'].includes(user?.role)
+      ? ['student_coordinator', 'faculty_coordinator']
+      : user?.role === 'faculty_coordinator'
+        ? ['student_coordinator']
+        : [];
 
   // Shared Data States
   const [inbox, setInbox] = useState([]);
@@ -1000,83 +1007,107 @@ export default function DashboardShell({ onNavigateHome }) {
               </>
             )}
 
-            {user?.role === 'faculty_coordinator' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'approvals' ? 'active' : ''}`} onClick={() => setActiveTab('approvals')}>
-                  📋 Pending Approvals ({inbox.filter((b) => b.currentReviewerRole === 'faculty_coordinator').length})
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'attendance_windows' ? 'active' : ''}`} onClick={() => setActiveTab('attendance_windows')}>
-                  ⏱ Attendance Windows
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => setActiveTab('attendance')}>
-                  📊 Attendance Management
-                </button>
-                <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
-                  ➕ Book Department Event
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'edit_society' ? 'active' : ''}`} onClick={() => setActiveTab('edit_society')}>
-                  🏛️ Edit Society Page
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
-                  📊 History &amp; Analytics
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
-                  📣 Event Feedback
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'certificate_templates' ? 'active' : ''}`} onClick={() => setActiveTab('certificate_templates')}>
-                  📜 Certificate Templates
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'story' ? 'active' : ''}`} onClick={() => setActiveTab('story')}>
-                  📸 Publish 24h Story
-                </button>
-              </>
-            )}
+          {user?.role === 'faculty_coordinator' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'approvals' ? 'active' : ''}`} onClick={() => setActiveTab('approvals')}>
+                📋 Pending Approvals ({inbox.filter((b) => b.currentReviewerRole === 'faculty_coordinator').length})
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'attendance_windows' ? 'active' : ''}`} onClick={() => setActiveTab('attendance_windows')}>
+                ⏱ Attendance Windows
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => setActiveTab('attendance')}>
+                📊 Attendance Management
+              </button>
+              <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
+                ➕ Book Department Event
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'edit_society' ? 'active' : ''}`} onClick={() => setActiveTab('edit_society')}>
+                🏛️ Edit Society Page
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`} onClick={() => setActiveTab('analytics')}>
+                📊 History &amp; Analytics
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📣 Event Feedback
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'certificate_templates' ? 'active' : ''}`} onClick={() => setActiveTab('certificate_templates')}>
+                📜 Certificate Templates
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'story' ? 'active' : ''}`} onClick={() => setActiveTab('story')}>
+                📸 Publish 24h Story
+              </button>
+            </>
+          )}
 
-            {user?.role === 'hod' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'dept_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('dept_approvals')}>
-                  📋 Department Approvals
-                </button>
-                <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
-                  ➕ Department Booking
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'assign' ? 'active' : ''}`} onClick={() => setActiveTab('assign')}>
-                  👥 Assign Coordinators
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'dept_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('dept_analytics')}>
-                  📈 Department Analytics
-                </button>
-              </>
-            )}
+          {user?.role === 'hod' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dept_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('dept_approvals')}>
+                📋 Department Approvals
+              </button>
+              <button className="dash-tab-btn" onClick={() => { setEditingBooking(null); setIsVenueModalOpen(true); }}>
+                ➕ Department Booking
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'assign' ? 'active' : ''}`} onClick={() => setActiveTab('assign')}>
+                👥 Assign Coordinators
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dept_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('dept_analytics')}>
+                📈 Department Analytics
+              </button>
+            </>
+          )}
 
-            {(user?.role === 'principal' || user?.role === 'principal_dean') && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'final_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('final_approvals')}>
-                  🎓 Final Approvals Queue ({inbox.filter((b) => b.currentReviewerRole === 'principal').length})
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
-                  📊 Feedback Insights
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
-                  🏛️ College &amp; Society Analytics
-                </button>
-              </>
-            )}
+          {user?.role === 'principal' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'final_approvals' ? 'active' : ''}`} onClick={() => setActiveTab('final_approvals')}>
+                🎓 Final Approvals Queue ({inbox.filter((b) => b.currentReviewerRole === 'principal').length})
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📊 Feedback Insights
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
+                🏛️ College &amp; Society Analytics
+              </button>
+            </>
+          )}
 
-            {/* ── Dean Tabs ── */}
-            {user?.role === 'dean' && (
-              <>
-                <button className={`dash-tab-btn ${activeTab === 'dean_overview' ? 'active' : ''}`} onClick={() => setActiveTab('dean_overview')}>
-                  📋 Dean Overview
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
-                  📊 Feedback Insights
-                </button>
-                <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
-                  🏛️ College Analytics
-                </button>
-              </>
-            )}
+          {/* ── Dean Tabs ── */}
+          {user?.role === 'dean' && (
+            <>
+              <button className="dash-tab-btn" onClick={() => setIsAddUserModalOpen(true)}>
+                ➕ Add User
+              </button>
+              <button className="dash-tab-btn" onClick={() => setIsUserManagementModalOpen(true)}>
+                👥 Update Users
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'dean_overview' ? 'active' : ''}`} onClick={() => setActiveTab('dean_overview')}>
+                📋 Dean Overview
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'feedback_insights' ? 'active' : ''}`} onClick={() => setActiveTab('feedback_insights')}>
+                📊 Feedback Insights
+              </button>
+              <button className={`dash-tab-btn ${activeTab === 'college_analytics' ? 'active' : ''}`} onClick={() => setActiveTab('college_analytics')}>
+                🏛️ College Analytics
+              </button>
+            </>
+          )}
 
             {/* ── Student Tabs ── */}
             {user?.role === 'student' && (
@@ -2610,6 +2641,7 @@ export default function DashboardShell({ onNavigateHome }) {
       <AddUserModal
         isOpen={isAddUserModalOpen}
         token={token}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsAddUserModalOpen(false)}
       />
 
@@ -2617,6 +2649,7 @@ export default function DashboardShell({ onNavigateHome }) {
         isOpen={isUserManagementModalOpen}
         token={token}
         currentUserId={user?.id}
+        allowedRoles={manageableUserRoles}
         onClose={() => setIsUserManagementModalOpen(false)}
       />
     </div>
