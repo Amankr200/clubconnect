@@ -18,6 +18,7 @@ const attendanceRoutes = require('./routes/attendance');
 const eventFeedbackRoutes = require('./routes/eventFeedbacks');
 const certificateRoutes = require('./routes/certificates');
 const certificateModel = require('./models/certificateModel');
+const trustedDeviceRoutes = require('./routes/trustedDevices');
 
 const app  = express();
 const PORT = process.env.PORT || 5001;
@@ -52,6 +53,7 @@ app.use('/api/bugs', bugRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', eventRegistrationRoutes);
 app.use('/api', eventPassRoutes);
+app.use('/api', trustedDeviceRoutes);
 app.use('/api', attendanceRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api', eventFeedbackRoutes);

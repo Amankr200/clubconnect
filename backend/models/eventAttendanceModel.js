@@ -1,6 +1,7 @@
 const ExcelJS = require('exceljs');
 const PDFDocument = require('pdfkit');
 const db = require('../db');
+const eventPassModel = require('./eventPassModel');
 
 class AttendanceError extends Error {
   constructor(code, message) {
@@ -360,10 +361,9 @@ async function revokeScanner(eventId, permissionId, faculty) {
   }
 }
 
-async function recordScan(passToken, scanner) {
-  if (typeof passToken !== 'string' || !/^[a-f0-9]{64}$/i.test(passToken)) {
-    throw new AttendanceError('INVALID_TOKEN', 'The scanned pass token is invalid.');
-  }
+async function recordScan(qrCredential, scanner) {
+  const nonce = eventPassModel.verifyCredential(qrCredential);
+  if (!nonce) throw new AttendanceError('INVALID_TOKEN', 'The scanned QR credential is invalid.');
 
   const client = await db.pool.connect();
   let transactionOpen = true;
@@ -371,7 +371,7 @@ async function recordScan(passToken, scanner) {
     await client.query('BEGIN');
     const result = await client.query(
       `SELECT
-         pass.registration_id,
+         credential.registration_id,
          registration.registration_status,
          booking.id AS event_id,
          booking.event_name,
@@ -384,15 +384,18 @@ async function recordScan(passToken, scanner) {
          venue.name AS venue_name,
            student.name AS student_name,
            student.enrollment_id
-       FROM event_passes AS pass
-       JOIN event_registrations AS registration ON registration.id = pass.registration_id
+       FROM qr_credentials AS credential
+       JOIN event_registrations AS registration ON registration.id = credential.registration_id
+       JOIN event_passes AS pass ON pass.id = credential.pass_id
+                                AND pass.registration_id = credential.registration_id
        JOIN venue_bookings AS booking ON booking.id = registration.event_id
+                                    AND booking.id = credential.event_id
        JOIN students AS student ON student.enrollment_id = registration.student_id
        LEFT JOIN venues AS venue ON venue.id = booking.venue_id
-       WHERE pass.pass_token = $1
-      FOR UPDATE OF pass, registration
+       WHERE credential.nonce = $1
+      FOR UPDATE OF credential, registration
       FOR SHARE OF booking`,
-      [passToken],
+      [nonce],
     );
 
     const row = result.rows[0];
@@ -428,6 +431,27 @@ async function recordScan(passToken, scanner) {
     }
     if (now < start) throw new AttendanceError('ATTENDANCE_WINDOW_NOT_OPEN', 'The attendance window has not opened yet.');
     if (now > end) throw new AttendanceError('ATTENDANCE_WINDOW_CLOSED', 'The attendance window has closed.');
+
+    const redeemResult = await client.query(
+      `UPDATE qr_credentials
+       SET redeemed_at = NOW(), redeemed_by = $2
+       WHERE nonce = $1
+         AND redeemed_at IS NULL
+         AND expires_at > NOW()
+       RETURNING id, expires_at`,
+      [nonce, scanner.id],
+    );
+    if (!redeemResult.rows[0]) {
+      const credentialState = await client.query(
+        `SELECT redeemed_at, expires_at FROM qr_credentials WHERE nonce = $1`,
+        [nonce],
+      );
+      if (!credentialState.rows[0]) throw new AttendanceError('INVALID_TOKEN', 'No event pass matches this QR credential.');
+      if (credentialState.rows[0].redeemed_at) {
+        throw new AttendanceError('ALREADY_MARKED', 'This QR credential has already been redeemed.');
+      }
+      throw new AttendanceError('QR_CREDENTIAL_EXPIRED', 'This QR credential has expired. Ask the student to refresh.');
+    }
 
     const attendanceId = await ensureForRegistration(client, row.registration_id);
     const attendanceResult = await client.query(

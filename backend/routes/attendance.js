@@ -1,6 +1,7 @@
 const express = require('express');
 const requireAuth = require('../middleware/requireAuth');
 const attendanceModel = require('../models/eventAttendanceModel');
+const createRateLimit = require('../middleware/rateLimit');
 
 const router = express.Router();
 const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +31,7 @@ function requireFacultyCoordinator(req, res, next) {
 function sendAttendanceError(res, error) {
   const statuses = {
     INVALID_TOKEN: 400,
+    QR_CREDENTIAL_EXPIRED: 410,
     EVENT_NOT_FOUND: 404,
     ATTENDANCE_NOT_FOUND: 404,
     REGISTRATION_CANCELLED: 409,
@@ -94,14 +96,19 @@ router.get('/attendance/event/:eventId', requireStaff, async (req, res) => {
   }
 });
 
-router.post('/attendance/scan', requireEventScanner, async (req, res) => {
-  try {
-    const result = await attendanceModel.recordScan(req.body?.passToken, req.user);
-    return res.json({ success: true, message: 'Attendance marked successfully.', attendance: result });
-  } catch (error) {
-    return sendAttendanceError(res, error);
-  }
-});
+router.post(
+  '/attendance/scan',
+  requireEventScanner,
+  createRateLimit({ windowMs: 60 * 1000, max: 120, code: 'SCAN_RATE_LIMITED', message: 'Too many scan requests. Please slow down.' }),
+  async (req, res) => {
+    try {
+      const result = await attendanceModel.recordScan(req.body?.credential, req.user);
+      return res.json({ success: true, message: 'Attendance marked successfully.', attendance: result });
+    } catch (error) {
+      return sendAttendanceError(res, error);
+    }
+  },
+);
 
 router.patch('/attendance/:attendanceId', requireFacultyCoordinator, async (req, res) => {
   const attendanceId = Number(req.params.attendanceId);

@@ -56,6 +56,31 @@ test('background validation rejects SVG and mislabeled image bytes', () => {
   );
 });
 
+test('certificate IDs use the event date, normalized society name, and database identifiers', () => {
+  const certificateId = certificateModel.formatCertificateId({
+    eventDate: '2026-01-09',
+    societyName: '  Robotics & AI Society! ',
+    eventId: '01234567-89ab-cdef-0123-456789abcdef',
+    enrollmentNumber: '12345678',
+  });
+  assert.equal(certificateId, 'bpit/2026/01/ROBOTICS-AI-SOCIETY/01234567-89ab-cdef-0123-456789abcdef/12345678');
+});
+
+test('certificate IDs remain distinct for different event or student identifiers', () => {
+  const base = {
+    eventDate: '2026-11-21',
+    societyName: 'Coding Club',
+    eventId: '01234567-89ab-cdef-0123-456789abcdef',
+    enrollmentNumber: '12345678',
+  };
+  const ids = [
+    certificateModel.formatCertificateId(base),
+    certificateModel.formatCertificateId({ ...base, eventId: '11234567-89ab-cdef-0123-456789abcdef' }),
+    certificateModel.formatCertificateId({ ...base, enrollmentNumber: '12345679' }),
+  ];
+  assert.equal(new Set(ids).size, ids.length);
+});
+
 test('PDF generation embeds the supplied artwork, dynamic fields, and verification QR', async () => {
   const imageBase64 = fs.readFileSync(path.join(__dirname, '../../src/assets/hero.png')).toString('base64');
   const backgroundData = certificateModel.decodeBackground(`data:image/png;base64,${imageBase64}`).data;
@@ -64,7 +89,7 @@ test('PDF generation embeds the supplied artwork, dynamic fields, and verificati
     backgroundData,
     fieldValues: {
       student_name: 'Aarav Sharma',
-      certificate_id: 'CC-PREVIEW-123456',
+      certificate_id: 'bpit/2026/01/ROBOTICS-SOCIETY/00000000-0000-0000-0000-000000000000/12345678',
     },
     verificationUrl: 'https://clubconnect.example/verify/0123456789abcdef',
   });

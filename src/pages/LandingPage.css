@@ -616,6 +616,130 @@
   max-width: auto;
 }
 
+/* Role Group */
+.lp-role-group {
+  margin-bottom: 48px;
+}
+.lp-role-group-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lp-text-300);
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--lp-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lp-role-group-label::before {
+  content: '';
+  width: 24px; height: 2px;
+  background: var(--lp-brand);
+  border-radius: 2px;
+}
+.lp-login-inner {
+  max-width: 960px;
+  margin: 0 auto;
+}
+.lp-role-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+@media (max-width: 768px) {
+  .lp-role-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.lp-role-card {
+  width: 100%;
+  background: var(--lp-card-bg);
+  border: 3px solid var(--lp-border);
+  border-radius: var(--r-sm, 8px);
+  overflow: hidden;
+  box-shadow: 4px 4px 0px var(--lp-border);
+  transition: transform var(--dur, 0.12s), box-shadow var(--dur, 0.12s);
+}
+.lp-role-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px var(--lp-border);
+}
+.lp-role-card.expanded {
+  box-shadow: 6px 6px 0px var(--lp-border);
+  transform: none;
+}
+.lp-role-card-header {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  min-height: 58px;
+}
+.lp-role-card.expanded .lp-role-card-header {
+  border-bottom: 2px solid var(--lp-border);
+  background: #FFFDF7;
+}
+.lp-role-card-icon-wrap {
+  width: 38px;
+  height: 38px;
+  background: #FFE600;
+  border: 2px solid var(--lp-border);
+  border-radius: var(--r-sm, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  box-shadow: 2px 2px 0px var(--lp-border);
+  flex-shrink: 0;
+}
+.lp-role-card-name {
+  font-size: 0.92rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--lp-text-900);
+}
+.lp-role-card-desc {
+  font-size: 0.75rem;
+  color: var(--lp-text-700);
+  font-weight: 500;
+  line-height: 1.3;
+  margin-top: 1px;
+}
+.lp-role-card-arrow {
+  font-size: 1rem;
+  color: var(--lp-text-300);
+  transition: transform 0.3s var(--ease-spring);
+  flex-shrink: 0;
+}
+.lp-role-card.expanded .lp-role-card-arrow {
+  transform: rotate(90deg);
+  color: var(--role-color, var(--lp-blue-500));
+}
+
+/* Inline Login Form (inside card) */
+.lp-role-form-wrap {
+  padding: 0 24px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.45s var(--ease-out-quart), padding 0.3s ease;
+  background: var(--lp-card-sub);
+}
+.lp-role-card.expanded .lp-role-form-wrap {
+  max-height: 480px;
+  padding: 24px 24px;
+}
+.lp-login-form { display: flex; flex-direction: column; gap: 14px; }
+.lp-form-group { display: flex; flex-direction: column; gap: 5px; }
+.lp-form-group label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 50px;
+  max-width: auto;
+}
+
 /* ══════════════════════════════════════════════════
    FEATURES SECTION
 ══════════════════════════════════════════════════ */
@@ -1161,6 +1285,26 @@
   color: #7BA7FF;
 }
 
+[data-theme="dark"] .lp-hero {
+  background: #0B0D13;
+}
+[data-theme="dark"] .lp-hero-grid {
+  background-image:
+    linear-gradient(rgba(79, 127, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(79, 127, 255, 0.04) 1px, transparent 1px);
+}
+
+/* Hero badge — keep yellow here only, it's the BPIT identity mark */
+[data-theme="dark"] .lp-hero-badge {
+  background: #FFE600;
+  border: 2px solid #000000;
+  color: #000000;
+  box-shadow: 3px 3px 0px #000000;
+}
+
+[data-theme="dark"] .lp-float-item {
+  background: #151924;
+  border: 2px solid var(--lp-border);
 [data-theme="dark"] .lp-nav-hamburger {
   background: var(--lp-card-bg);
   border-color: var(--lp-border);
@@ -1177,7 +1321,77 @@
 }
 [data-theme="dark"] .lp-mobile-link {
   color: #E2E8F0;
+  box-shadow: 3px 3px 0px #000000;
 }
+
+[data-theme="dark"] .lp-stats {
+  background: #11141D;
+  border-top: 2px solid var(--lp-border);
+  border-bottom: 2px solid var(--lp-border);
+}
+[data-theme="dark"] .lp-stat-box {
+  background: #151924;
+  border: 2px solid var(--lp-border);
+  box-shadow: 4px 4px 0px #000000;
+}
+[data-theme="dark"] .lp-stat-num {
+  color: #7BA7FF;
+}
+[data-theme="dark"] .lp-stat-label {
+  color: #94A3B8;
+}
+
+/* Section labels — blue on dark, not yellow */
+[data-theme="dark"] .lp-section-label {
+  background: rgba(79, 127, 255, 0.15);
+  border: 2px solid #4F7FFF;
+  color: #7BA7FF;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .lp-role-group-header {
+  border-bottom: 2px solid var(--lp-border);
+}
+[data-theme="dark"] .lp-role-group-name {
+  color: #79869C;
+}
+
+[data-theme="dark"] .lp-role-card {
+  background: #151924;
+  border: 2px solid var(--lp-border);
+  box-shadow: 4px 4px 0px #000000;
+}
+[data-theme="dark"] .lp-role-card:hover {
+  background: #1C2232;
+  border-color: #4F7FFF;
+  box-shadow: 5px 5px 0px #000000;
+}
+[data-theme="dark"] .lp-role-card-name {
+  color: #FFFFFF;
+}
+[data-theme="dark"] .lp-role-card-desc {
+  color: #94A3B8;
+}
+[data-theme="dark"] .lp-role-form-wrap {
+  background: #10131B;
+  border-top: 2px solid var(--lp-border);
+}
+[data-theme="dark"] .lp-form-group label {
+  color: #E2E8F0;
+}
+[data-theme="dark"] .lp-form-group input {
+  background: #0B0D13;
+  border: 2px solid var(--lp-border);
+  color: #FFFFFF;
+}
+[data-theme="dark"] .lp-form-group input:focus {
+  border-color: #4F7FFF;
+  outline: 2px solid #4F7FFF !important;
+}
+[data-theme="dark"] .lp-form-hint {
+  background: rgba(79, 127, 255, 0.12);
+  border: 1px solid #2E3E66;
+  color: #7BA7FF;
 [data-theme="dark"] .lp-mobile-link:hover {
   background: rgba(79, 127, 255, 0.15);
   border-color: rgba(79, 127, 255, 0.4);

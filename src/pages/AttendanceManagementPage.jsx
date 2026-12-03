@@ -25,10 +25,10 @@ const MANUAL_ATTENDANCE_REASONS = [
   'Other attendance issue',
 ];
 
-function parsePassToken(text) {
+function parseQrCredential(text) {
   try {
     const payload = JSON.parse(text);
-    return typeof payload?.passToken === 'string' ? payload.passToken : '';
+    return typeof payload?.credential === 'string' ? payload.credential : '';
   } catch {
     return '';
   }
@@ -159,8 +159,8 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
       if (!result || busyRef.current) return;
       busyRef.current = true;
       setScanning(false);
-      const passToken = parsePassToken(result.getText());
-      if (!passToken) {
+      const credential = parseQrCredential(result.getText());
+      if (!credential) {
         setError('This QR code does not contain a valid ClubConnect event pass.');
         busyRef.current = false;
         resumeTimerRef.current = window.setTimeout(() => {
@@ -171,7 +171,7 @@ export default function AttendanceManagementPage({ token, canScan, canManage = c
 
       setScanBusy(true);
       try {
-        const response = await scanAttendance(token, passToken);
+        const response = await scanAttendance(token, credential);
         setScanResult(response.attendance);
         setError('');
         if (canViewDashboard && response.attendance.eventId) setSelectedEventId(response.attendance.eventId);
