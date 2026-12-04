@@ -114,21 +114,37 @@ router.post('/student-register', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
+    const requestedRole = typeof req.body.role === 'string' ? req.body.role : '';
 
     if (!email || !password) {
       return res.status(400).json({ message: 'Email and password are required.' });
     }
 
-    const student = await studentModel.findByEmailForAuth(email);
-    const user = student
-      ? {
+    let user;
+    if (requestedRole === 'student') {
+      const student = await studentModel.findByEmailForAuth(email);
+      user = student ? {
         id: student.enrollmentId,
         name: student.name,
         email: student.collegeEmailId,
         role: 'student',
         passwordHash: student.passwordHash,
-      }
-      : await userModel.findByEmail(email);
+      } : null;
+    } else if (requestedRole) {
+      user = await userModel.findByEmail(email);
+    } else {
+      const student = await studentModel.findByEmailForAuth(email);
+      user = student
+        ? {
+          id: student.enrollmentId,
+          name: student.name,
+          email: student.collegeEmailId,
+          role: 'student',
+          passwordHash: student.passwordHash,
+        }
+        : await userModel.findByEmail(email);
+    }
+
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
@@ -148,6 +164,10 @@ router.post('/login', async (req, res) => {
         name:  user.name,
         email: user.email,
         role:  user.role,
+        department: user.department || '',
+        societyId: user.societyId || null,
+        societyIds: user.societyIds || (user.societyId ? [user.societyId] : []),
+        facultyCoordinatorIds: user.facultyCoordinatorIds || [],
       },
     });
   } catch (err) {
@@ -185,6 +205,10 @@ router.get('/me', async (req, res) => {
       name:  user.name,
       email: user.email || user.collegeEmailId,
       role:  user.role || decoded.role,
+      department: user.department || '',
+      societyId: user.societyId || null,
+      societyIds: user.societyIds || (user.societyId ? [user.societyId] : []),
+      facultyCoordinatorIds: user.facultyCoordinatorIds || [],
     });
   } catch (err) {
     console.error('[/me]', err);

@@ -81,7 +81,7 @@ export function AuthProvider({ children }) {
    * Throws on bad credentials so the form can show an error.
    */
   const login = useCallback(async (email, password, expectedRole) => {
-    const { token: newToken, user: userData } = await loginUser(email, password);
+    const { token: newToken, user: userData } = await loginUser(email, password, expectedRole);
     if (expectedRole && userData.role !== expectedRole) {
       throw new Error('These credentials do not match the selected role. Select the correct role and try again.');
     }

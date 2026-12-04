@@ -16,19 +16,28 @@ export default function AddUserModal({
   token,
   onCoordinatorCreated,
   allowedRoles = ROLES.map(([value]) => value),
+  currentUser,
+  currentUserRole,
 }) {
   const [societies, setSocieties] = useState([]);
+  const [facultyCoordinators, setFacultyCoordinators] = useState([]);
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
     role: "Select a role",
     department: "",
-    societyId: "",
+    societyIds: [],
+    facultyCoordinatorIds: [],
   });
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const allowedSocietyIds = (currentUser?.societyIds
+    || (currentUser?.societyId ? [currentUser.societyId] : [])).map(Number);
+  const availableSocieties = currentUserRole === "faculty_coordinator"
+    ? societies.filter((society) => allowedSocietyIds.includes(Number(society.id)))
+    : societies;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -41,7 +50,19 @@ export default function AddUserModal({
         setSocieties(data.societies || []);
       })
       .catch((error) => setErrorMsg(error.message));
-  }, [isOpen]);
+    if (currentUserRole !== "faculty_coordinator") {
+      fetch(`${import.meta.env.VITE_API_URL || "/api"}/admin/users`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok)
+            throw new Error(data.message || "Failed to load faculty coordinators.");
+          setFacultyCoordinators(data.facultyCoordinators || []);
+        })
+        .catch((error) => setErrorMsg(error.message));
+    }
+  }, [isOpen, token, currentUserRole]);
 
   if (!isOpen) return null;
 
@@ -66,7 +87,9 @@ export default function AddUserModal({
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.message || "Failed to create user.",
+          `${data.message || "Failed to create user."}${
+            data.errorCode ? ` (${data.errorCode})` : ""
+          }`,
         );
 
       setSuccessMsg(
@@ -79,9 +102,10 @@ export default function AddUserModal({
         name: "",
         email: "",
         password: "",
-        role: "faculty_coordinator",
+        role: allowedRoles[0] || "",
         department: "",
-        societyId: "",
+        societyIds: [],
+        facultyCoordinatorIds: [],
       });
       setTimeout(onClose, 1200);
     } catch (error) {
@@ -190,26 +214,70 @@ export default function AddUserModal({
             className="add-faculty-form-input"
             value={form.department}
             onChange={(e) => setForm({ ...form, department: e.target.value })}
+            required={form.role === "faculty_coordinator"}
             disabled={isSubmitting}
           />
 
-          <label className="add-faculty-form-label" htmlFor="faculty-society">
-            Society affiliated to
+          <label className="add-faculty-form-label" htmlFor="faculty-societies">
+            Societies assigned to this coordinator
           </label>
           <select
-            id="faculty-society"
+            id="faculty-societies"
             className="add-faculty-form-input"
-            value={form.societyId}
-            onChange={(e) => setForm({ ...form, societyId: e.target.value })}
+            multiple
+            value={form.societyIds.map(String)}
+            required={form.role === "student_coordinator" || form.role === "faculty_coordinator"}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                societyIds: Array.from(e.target.selectedOptions, (option) =>
+                  Number(option.value),
+                ),
+              })
+            }
             disabled={isSubmitting || societies.length === 0}
           >
-            <option value="">Select a society</option>
-            {societies.map((society) => (
+            {availableSocieties.map((society) => (
               <option key={society.id} value={society.id}>
                 {society.name}
               </option>
             ))}
           </select>
+          <small>Select multiple societies with Ctrl/Cmd-click.</small>
+
+          {form.role === "student_coordinator" &&
+            currentUserRole !== "faculty_coordinator" && (
+              <>
+                <label
+                  className="add-faculty-form-label"
+                  htmlFor="student-faculty-coordinators"
+                >
+                  Faculty coordinators who can review this student's events
+                </label>
+                <select
+                  id="student-faculty-coordinators"
+                  className="add-faculty-form-input"
+                  multiple
+                  value={form.facultyCoordinatorIds}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      facultyCoordinatorIds: Array.from(
+                        e.target.selectedOptions,
+                        (option) => option.value,
+                      ),
+                    })
+                  }
+                  disabled={isSubmitting}
+                >
+                  {facultyCoordinators.map((coordinator) => (
+                    <option key={coordinator.id} value={coordinator.id}>
+                      {coordinator.name} ({coordinator.department})
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
 
           <button
             type="submit"
