@@ -93,9 +93,11 @@ export default function AddUserModal({
         );
 
       setSuccessMsg(
-        `✓ ${data.user.name} was added as ${
-          ROLES.find(([value]) => value === data.user.role)?.[1] || "user"
-        }.`,
+        data.reusedExistingUser
+          ? `✓ ${data.message}`
+          : `✓ ${data.user.name} was added as ${
+              ROLES.find(([value]) => value === data.user.role)?.[1] || "user"
+            }.`,
       );
       onCoordinatorCreated?.(data.user);
       setForm({
@@ -174,16 +176,14 @@ export default function AddUserModal({
           />
 
           <label className="add-faculty-form-label" htmlFor="faculty-password">
-            Password
+            Password <span>(required for new accounts; ignored for an existing student coordinator)</span>
           </label>
           <input
             id="faculty-password"
             type="password"
-            minLength="8"
             className="add-faculty-form-input"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            required
             disabled={isSubmitting}
           />
 

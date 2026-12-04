@@ -51,8 +51,16 @@ async function createUser({
        name, email, password_hash, role, department, society_id, society_ids,
        faculty_coordinator_ids, parent
      )
-     VALUES ($1, $2, $3, $4, $5, $6::integer, $7::integer[], $8::uuid[],
-       CASE WHEN $4::varchar = 'faculty_coordinator' THEN (
+     VALUES (
+       $1::varchar(255),
+       $2::varchar(255),
+       $3::varchar(255),
+       $4::varchar(50),
+       $5::varchar(100),
+       $6::integer,
+       $7::integer[],
+       $8::uuid[],
+       CASE WHEN $4::varchar(50) = 'faculty_coordinator' THEN (
          SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
          FROM users
          WHERE role = 'principal'
@@ -89,21 +97,21 @@ async function updateUser(id, {
 }) {
   const result = await db.query(
     `UPDATE users
-     SET name = $1,
-         email = $2,
-         password_hash = COALESCE($3, password_hash),
-         role = $4,
-         department = $5,
-         society_id = $6,
-         society_ids = $7,
-         faculty_coordinator_ids = $8,
-         parent = CASE WHEN $4 = 'faculty_coordinator' THEN (
+     SET name = $1::varchar(255),
+         email = $2::varchar(255),
+         password_hash = COALESCE($3::varchar(255), password_hash),
+         role = $4::varchar(50),
+         department = $5::varchar(100),
+         society_id = $6::integer,
+         society_ids = $7::integer[],
+         faculty_coordinator_ids = $8::uuid[],
+         parent = CASE WHEN $4::varchar(50) = 'faculty_coordinator' THEN (
            SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
            FROM users
            WHERE role = 'principal'
          ) ELSE NULL END,
          updated_at = NOW()
-     WHERE id = $9
+     WHERE id = $9::uuid
      RETURNING *`,
     [
       name,
