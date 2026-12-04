@@ -182,6 +182,7 @@ export default function VenueBookingPage() {
                         <div style={{ marginTop: '10px', display: 'grid', gap: '6px', fontSize: '13px', color: '#475569' }}>
                           <div><strong>Description:</strong> {booking.description || '—'}</div>
                           <div><strong>Eligibility:</strong> {booking.eligibility || '—'}</div>
+                          {booking.hostDepartment && <div><strong>Department:</strong> {booking.hostDepartment}</div>}
                           <div><strong>Student Coordinators:</strong> {booking.studentCoordinators || '—'}</div>
                         </div>
                       </div>

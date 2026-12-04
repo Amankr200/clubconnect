@@ -31,6 +31,8 @@ async function initDb() {
         role VARCHAR(50) NOT NULL,
         department VARCHAR(100) DEFAULT '',
         parent JSONB DEFAULT NULL,
+        society_ids INTEGER[] NOT NULL DEFAULT '{}',
+        faculty_coordinator_ids UUID[] NOT NULL DEFAULT '{}',
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
@@ -155,6 +157,8 @@ async function initDb() {
         student_coordinators TEXT NOT NULL,
         requested_by JSONB NOT NULL,
         assigned_faculty_coordinator JSONB DEFAULT '{}'::jsonb,
+        assigned_faculty_coordinators JSONB NOT NULL DEFAULT '[]'::jsonb,
+        host_department VARCHAR(100) NOT NULL DEFAULT '',
         status VARCHAR(50) NOT NULL DEFAULT 'pending_faculty',
         current_reviewer_role VARCHAR(50) DEFAULT 'faculty_coordinator',
         change_request JSONB DEFAULT '{}'::jsonb,
@@ -175,6 +179,11 @@ async function initDb() {
       'utf8'
     );
     await client.query(eventPassMigration);
+    const dynamicCoordinatorsMigration = fs.readFileSync(
+      path.join(__dirname, 'migrations', '008_dynamic_coordinators.sql'),
+      'utf8'
+    );
+    await client.query(dynamicCoordinatorsMigration);
     const attendanceTimezoneMigration = fs.readFileSync(
       path.join(__dirname, 'migrations', '003_fix_attendance_window_timezone.sql'),
       'utf8'

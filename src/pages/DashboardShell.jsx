@@ -2641,6 +2641,8 @@ export default function DashboardShell({ onNavigateHome }) {
       <AddUserModal
         isOpen={isAddUserModalOpen}
         token={token}
+        currentUser={user}
+        currentUserRole={user?.role}
         allowedRoles={manageableUserRoles}
         onClose={() => setIsAddUserModalOpen(false)}
       />
@@ -2649,6 +2651,8 @@ export default function DashboardShell({ onNavigateHome }) {
         isOpen={isUserManagementModalOpen}
         token={token}
         currentUserId={user?.id}
+        currentUser={user}
+        currentUserRole={user?.role}
         allowedRoles={manageableUserRoles}
         onClose={() => setIsUserManagementModalOpen(false)}
       />

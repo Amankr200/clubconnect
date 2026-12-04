@@ -69,6 +69,11 @@ export default function VenueBookingModal({
   const venueDetails = selectedVenue
     ? venues.find((venue) => venue.id === parseInt(selectedVenue, 10))
     : null;
+  const allowedSocietyIds = (user?.societyIds || (user?.societyId ? [user.societyId] : []))
+    .map(Number);
+  const availableClubs = ["student_coordinator", "faculty_coordinator"].includes(user?.role)
+    ? clubs.filter((club) => allowedSocietyIds.includes(Number(club.id)))
+    : clubs;
   const defaultAttendanceStart = defaultDateTimeInput(selectedDate, selectedStartTime);
   const defaultAttendanceEnd = defaultDateTimeInput(selectedDate, selectedEndTime, 10);
 
@@ -421,12 +426,15 @@ export default function VenueBookingModal({
           >
             <option value="">Select a club</option>
 
-            {clubs.map((club) => (
+            {availableClubs.map((club) => (
               <option key={club.id} value={club.id}>
                 {club.name}
               </option>
             ))}
           </select>
+          {user?.role === "faculty_coordinator" && (
+            <small>Department: {user.department || "Not assigned"}</small>
+          )}
         </div>
 
         <div className="booking-form-group">

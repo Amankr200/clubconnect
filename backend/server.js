@@ -42,6 +42,8 @@ if (hasFrontendBuild) {
   app.use(express.static(frontendDistPath));
 }
 
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+
 /* ─── Routes ─────────────────────────────────────────────── */
 app.use('/api/auth', authRoutes);
 app.use('/api/venue-bookings', venueBookingRoutes);
@@ -55,9 +57,6 @@ app.use('/api', eventPassRoutes);
 app.use('/api', attendanceRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api', eventFeedbackRoutes);
-
-// Health check
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date() }));
 
 app.get(/^(?!\/api).*/, (req, res, next) => {
   if (!hasFrontendBuild) {

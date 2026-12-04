@@ -12,6 +12,8 @@ function formatUser(row) {
     department: row.department || '',
     parent: row.parent ?? null,
     societyId: row.society_id || null,
+    societyIds: row.society_ids || (row.society_id ? [row.society_id] : []),
+    facultyCoordinatorIds: row.faculty_coordinator_ids || [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -34,17 +36,46 @@ async function findById(id) {
   return formatUser(result.rows[0]);
 }
 
-async function createUser({ name, email, passwordHash, role, department = '', societyId = null }) {
+async function createUser({
+  name,
+  email,
+  passwordHash,
+  role,
+  department = '',
+  societyId = null,
+  societyIds = societyId ? [societyId] : [],
+  facultyCoordinatorIds = [],
+}) {
   const result = await db.query(
-    `INSERT INTO users (name, email, password_hash, role, department, society_id, parent)
-     SELECT $1, $2, $3, $4, $5, $6,
-       CASE WHEN $4 = 'faculty_coordinator' THEN (
+    `INSERT INTO users (
+       name, email, password_hash, role, department, society_id, society_ids,
+       faculty_coordinator_ids, parent
+     )
+     VALUES (
+       $1::varchar(255),
+       $2::varchar(255),
+       $3::varchar(255),
+       $4::varchar(50),
+       $5::varchar(100),
+       $6::integer,
+       $7::integer[],
+       $8::uuid[],
+       CASE WHEN $4::varchar(50) = 'faculty_coordinator' THEN (
          SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
          FROM users
          WHERE role = 'principal'
-       ) ELSE NULL END
+       ) ELSE NULL END)
      RETURNING *`,
-    [name, email.toLowerCase().trim(), passwordHash, role, department, societyId]
+    [
+      name,
+      email.toLowerCase().trim(),
+      passwordHash,
+      role,
+      department,
+      societyIds[0] ?? societyId,
+      societyIds,
+      facultyCoordinatorIds,
+    ]
   );
   return formatUser(result.rows[0]);
 }
@@ -54,27 +85,86 @@ async function findAllUsers() {
   return result.rows.map(formatUser);
 }
 
-async function updateUser(id, { name, email, passwordHash, role, department = '', societyId = null }) {
+async function updateUser(id, {
+  name,
+  email,
+  passwordHash,
+  role,
+  department = '',
+  societyId = null,
+  societyIds = societyId ? [societyId] : [],
+  facultyCoordinatorIds = [],
+}) {
   const result = await db.query(
     `UPDATE users
-     SET name = $1,
-         email = $2,
-         password_hash = COALESCE($3, password_hash),
-         role = $4,
-         department = $5,
-         society_id = $6,
-         parent = CASE WHEN $4 = 'faculty_coordinator' THEN (
+     SET name = $1::varchar(255),
+         email = $2::varchar(255),
+         password_hash = COALESCE($3::varchar(255), password_hash),
+         role = $4::varchar(50),
+         department = $5::varchar(100),
+         society_id = $6::integer,
+         society_ids = $7::integer[],
+         faculty_coordinator_ids = $8::uuid[],
+         parent = CASE WHEN $4::varchar(50) = 'faculty_coordinator' THEN (
            SELECT COALESCE(jsonb_agg(to_jsonb(id)), '[]'::jsonb)
            FROM users
            WHERE role = 'principal'
          ) ELSE NULL END,
          updated_at = NOW()
-     WHERE id = $7
+     WHERE id = $9::uuid
      RETURNING *`,
-    [name, email.toLowerCase().trim(), passwordHash, role, department, societyId,
-      id]
+    [
+      name,
+      email.toLowerCase().trim(),
+      passwordHash,
+      role,
+      department,
+      societyIds[0] ?? societyId,
+      societyIds,
+      facultyCoordinatorIds,
+      id,
+    ]
   );
   return formatUser(result.rows[0]);
+}
+
+async function findUsersByIds(ids, role = null) {
+  if (!ids.length) return [];
+  const result = await db.query(
+    `SELECT * FROM users
+     WHERE id = ANY($1::uuid[])
+       AND ($2::varchar IS NULL OR role = $2::varchar)`,
+    [ids, role]
+  );
+  return result.rows.map(formatUser);
+}
+
+async function findFacultyCoordinatorsForStudent(studentId) {
+  const result = await db.query(
+    `SELECT faculty.id, faculty.name, faculty.email
+     FROM users AS student
+     JOIN users AS faculty
+       ON faculty.id = ANY(student.faculty_coordinator_ids)
+     WHERE student.id = $1
+       AND student.role = 'student_coordinator'
+       AND faculty.role = 'faculty_coordinator'
+     ORDER BY faculty.name ASC`,
+    [studentId]
+  );
+  return result.rows;
+}
+
+async function hasAssignedStudents(facultyCoordinatorId) {
+  const result = await db.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM users
+       WHERE role = 'student_coordinator'
+         AND $1 = ANY(faculty_coordinator_ids)
+     ) AS has_students`,
+    [facultyCoordinatorId]
+  );
+  return result.rows[0].has_students;
 }
 
 async function deleteUser(id) {
@@ -90,6 +180,9 @@ module.exports = {
   findById,
   createUser,
   findAllUsers,
+  findUsersByIds,
+  findFacultyCoordinatorsForStudent,
+  hasAssignedStudents,
   updateUser,
   deleteUser,
 };

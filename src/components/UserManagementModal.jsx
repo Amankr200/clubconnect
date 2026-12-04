@@ -16,7 +16,8 @@ const emptyForm = {
   password: "",
   role: "",
   department: "",
-  societyId: "",
+  societyIds: [],
+  facultyCoordinatorIds: [],
 };
 
 export default function UserManagementModal({
@@ -24,42 +25,41 @@ export default function UserManagementModal({
   onClose,
   token,
   currentUserId,
+  currentUser,
+  currentUserRole,
   allowedRoles = ROLES.map(([value]) => value),
 }) {
   const [users, setUsers] = useState([]);
   const [societies, setSocieties] = useState([]);
+  const [facultyCoordinators, setFacultyCoordinators] = useState([]);
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const allowedSocietyIds = (currentUser?.societyIds
+    || (currentUser?.societyId ? [currentUser.societyId] : [])).map(Number);
+  const availableSocieties = currentUserRole === "faculty_coordinator"
+    ? societies.filter((society) => allowedSocietyIds.includes(Number(society.id)))
+    : societies;
 
-  const loadUsers = async () => {
-    setIsLoading(true);
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL || "/api"}/admin/users`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      const data = await response.json();
-      if (!response.ok)
-        throw new Error(data.message || "Failed to load users.");
-      setUsers((data.users || []).filter((user) => allowedRoles.includes(user.role)));
-    } catch (error) {
-      setErrorMsg(error.message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  const allowedRolesKey = allowedRoles.join(",");
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg("");
     setSuccessMsg("");
+    setIsLoading(true);
+    const roleFilter = allowedRolesKey.split(",");
     Promise.all([
-      loadUsers(),
+      fetch(`${import.meta.env.VITE_API_URL || "/api"}/admin/users`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.message || "Failed to load users.");
+        setUsers((data.users || []).filter((user) => roleFilter.includes(user.role)));
+        setFacultyCoordinators(data.facultyCoordinators || []);
+      }),
       fetch(`${import.meta.env.VITE_API_URL || "/api"}/societies`).then(
         async (response) => {
           const data = await response.json();
@@ -68,8 +68,10 @@ export default function UserManagementModal({
           setSocieties(data.societies || []);
         },
       ),
-    ]).catch((error) => setErrorMsg(error.message));
-  }, [isOpen]);
+    ])
+      .catch((error) => setErrorMsg(error.message))
+      .finally(() => setIsLoading(false));
+  }, [isOpen, token, allowedRolesKey]);
 
   if (!isOpen) return null;
 
@@ -81,7 +83,8 @@ export default function UserManagementModal({
       password: "",
       role: user.role,
       department: user.department || "",
-      societyId: user.societyId || "",
+      societyIds: user.societyIds || (user.societyId ? [user.societyId] : []),
+      facultyCoordinatorIds: user.facultyCoordinatorIds || [],
     });
     setErrorMsg("");
     setSuccessMsg("");
@@ -227,6 +230,7 @@ export default function UserManagementModal({
                   </option>
                 ))}
               </select>
+              <span>Select multiple societies with Ctrl/Cmd-click.</span>
             </label>
             <label>
               Department
@@ -235,24 +239,58 @@ export default function UserManagementModal({
                 onChange={(event) =>
                   setForm({ ...form, department: event.target.value })
                 }
+                required={form.role === "faculty_coordinator"}
               />
             </label>
             <label>
-              Society
+              Societies
               <select
-                value={form.societyId}
+                multiple
+                required={form.role === "student_coordinator" || form.role === "faculty_coordinator"}
+                value={form.societyIds.map(String)}
                 onChange={(event) =>
-                  setForm({ ...form, societyId: event.target.value })
+                  setForm({
+                    ...form,
+                    societyIds: Array.from(event.target.selectedOptions, (option) =>
+                      Number(option.value),
+                    ),
+                  })
                 }
               >
-                <option value="">Not affiliated</option>
-                {societies.map((society) => (
+                {availableSocieties.map((society) => (
                   <option key={society.id} value={society.id}>
                     {society.name}
                   </option>
                 ))}
               </select>
+              <span>Select multiple faculty coordinators with Ctrl/Cmd-click.</span>
             </label>
+            {form.role === "student_coordinator" &&
+              currentUserRole !== "faculty_coordinator" && (
+                <label>
+                  Faculty coordinators with access
+                  <select
+                    multiple
+                    required
+                    value={form.facultyCoordinatorIds}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        facultyCoordinatorIds: Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
+                        ),
+                      })
+                    }
+                  >
+                    {facultyCoordinators.map((coordinator) => (
+                      <option key={coordinator.id} value={coordinator.id}>
+                        {coordinator.name} ({coordinator.department})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             <div className="user-management-form-actions">
               <button type="button" onClick={() => setEditingUser(null)}>
                 Cancel
@@ -287,9 +325,12 @@ export default function UserManagementModal({
                       </td>
                       <td>{user.department}</td>
                       <td>
-                        {societies.find(
-                          (society) => society.id === user.societyId,
-                        )?.name || "—"}
+                        {user.societyIds
+                          ?.map((id) => societies.find((society) => society.id === id)?.name)
+                          .filter(Boolean)
+                          .join(", ") ||
+                          societies.find((society) => society.id === user.societyId)?.name ||
+                          "—"}
                       </td>
                       <td className="user-management-actions">
                         <button

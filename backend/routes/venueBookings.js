@@ -3,6 +3,7 @@ const venueBookingModel = require('../models/venueBookingModel');
 const requireAuth = require('../middleware/requireAuth');
 const {sendEventCreatedNotifications, markEventCreationNotificationSent} = require("../notifications/notifications.js");
 const db = require('../db.js');
+const userModel = require('../models/userModel');
 const router = express.Router();
 
 const ACTIVE_STATUSES = ['pending_faculty', 'pending_principal', 'approved'];
@@ -79,30 +80,6 @@ function bookingOverlaps(existingBooking, venueId, date, startTime, endTime, exc
   );
 }
 
-async function getAssignedFacultyCoordinator(hostClub) {
-  try {
-    const { clubs } = await import('../../src/data/clubs.js');
-    const target = String(hostClub || '').trim().toLowerCase();
-    const matchedClub = clubs.find((club) => club.name.toLowerCase() === target || club.fullName.toLowerCase() === target);
-    const coordinatorName = matchedClub?.coordinator || '';
-    if (!coordinatorName) return {};
-
-    const result = await db.query(
-      `SELECT id, name, email
-       FROM users
-       WHERE role = 'faculty_coordinator' AND LOWER(name) = LOWER($1)
-       LIMIT 1`,
-      [coordinatorName],
-    );
-    const coordinator = result.rows[0];
-    return coordinator
-      ? { id: coordinator.id, name: coordinator.name, email: coordinator.email }
-      : { name: coordinatorName, email: '' };
-  } catch {
-    return {};
-  }
-}
-
 function toBookingResponse(booking) {
   return {
     id: booking.id,
@@ -118,6 +95,7 @@ function toBookingResponse(booking) {
     registrationCount: booking.registrationCount,
     eventName: booking.eventName,
     hostClub: booking.hostClub,
+    hostDepartment: booking.hostDepartment,
     photo: booking.photo,
     photoFileName: booking.photoFileName,
     description: booking.description,
@@ -125,6 +103,7 @@ function toBookingResponse(booking) {
     studentCoordinators: booking.studentCoordinators,
     requestedBy: booking.requestedBy,
     assignedFacultyCoordinator: booking.assignedFacultyCoordinator,
+    assignedFacultyCoordinators: booking.assignedFacultyCoordinators,
     status: booking.status,
     currentReviewerRole: booking.currentReviewerRole,
     changeRequest: booking.changeRequest,
@@ -201,7 +180,9 @@ router.get('/inbox', async (req, res) => {
   let filtered = [];
 
   if (['faculty_coordinator', 'hod'].includes(req.user.role)) {
-    filtered = allBookings.filter((b) => b.currentReviewerRole === 'faculty_coordinator');
+    filtered = allBookings.filter((b) => b.currentReviewerRole === 'faculty_coordinator'
+      && (req.user.role === 'hod'
+        || b.assignedFacultyCoordinators.some((coordinator) => coordinator.id === req.user.id)));
   } else if (['principal', 'dean'].includes(req.user.role)) {
     filtered = allBookings.filter((b) => b.currentReviewerRole === 'principal');
   } else {
@@ -239,9 +220,6 @@ router.post('/', async (req, res) => {
     req.body?.attendanceEndTime,
   );
 
-  console.log("REQ BODY:", req.body);
-  console.log("NORMALIZED SLOTS:", slots);
-
   if (!venueId || !date || !eventName || !hostClub || !description || !eligibility || !studentCoordinators || slots.length === 0) {
     return res.status(400).json({ message: 'venueId, date, eventName, hostClub, description, eligibility, studentCoordinators, and timeSlots are required.' });
   }
@@ -258,17 +236,32 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ message: 'Attendance window must contain valid start and end times, with end after start.' });
   }
 
+  if (['student_coordinator', 'faculty_coordinator'].includes(req.user.role)
+    && !req.user.societyIds.some((id) => Number(id) === hostClub)) {
+    return res.status(403).json({ message: 'You can only create events for societies assigned to your account.' });
+  }
+  if (req.user.role === 'faculty_coordinator' && !req.user.department) {
+    return res.status(400).json({ message: 'Your account must have a department before creating an event.' });
+  }
+
+  const isStudentRequest = req.user.role === 'student_coordinator';
+  const assignedFacultyCoordinators = isStudentRequest
+    ? await userModel.findFacultyCoordinatorsForStudent(req.user.id)
+    : (req.user.role === 'faculty_coordinator'
+      ? [{ id: req.user.id, name: req.user.name, email: req.user.email }]
+      : []);
+  if (isStudentRequest && assignedFacultyCoordinators.length === 0) {
+    return res.status(400).json({ message: 'No faculty coordinator has granted this account event-approval access.' });
+  }
+
   const activeBookings = await venueBookingModel.findAllActiveBookings();
   const hasConflict = activeBookings.some((booking) => bookingOverlaps(booking, venueId, date, slots[0].startTime, slots[0].endTime));
   if (hasConflict) {
     return res.status(409).json({ message: 'event overlaps with another event' });
   }
 
-  const assignedFacultyCoordinator = await getAssignedFacultyCoordinator(hostClub);
-
   // Approval Routing:
-  // Student -> Faculty -> Principal
-  // HOD / Faculty Dept -> Principal directly
+  // Student -> assigned Faculty -> Principal. Faculty department events go to Principal.
   const isDeptOrHod = ['hod', 'faculty_coordinator'].includes(req.user.role);
   const initialStatus = isDeptOrHod ? 'pending_principal' : 'pending_faculty';
   const initialReviewerRole = isDeptOrHod ? 'principal' : 'faculty_coordinator';
@@ -289,13 +282,15 @@ router.post('/', async (req, res) => {
     attendanceEndTime: attendanceWindow.end,
     feedbackDeadlineHours,
     studentCoordinators,
+    hostDepartment: req.user.role === 'faculty_coordinator' ? req.user.department : '',
     requestedBy: {
       id: req.user.id,
       name: req.user.name,
       email: req.user.email,
       role: req.user.role,
     },
-    assignedFacultyCoordinator,
+    assignedFacultyCoordinator: assignedFacultyCoordinators[0] || {},
+    assignedFacultyCoordinators,
     status: initialStatus,
     currentReviewerRole: initialReviewerRole,
     reviewTrail: [],
@@ -333,6 +328,11 @@ router.patch('/:bookingId/decision', async (req, res) => {
 
   const isPrincipalRole = ['principal', 'dean'].includes(req.user.role);
   const isFacultyOrHodRole = ['faculty_coordinator', 'hod'].includes(req.user.role);
+  if (req.user.role === 'faculty_coordinator'
+    && (booking.currentReviewerRole !== 'faculty_coordinator'
+      || !booking.assignedFacultyCoordinators.some((coordinator) => coordinator.id === req.user.id))) {
+    return res.status(403).json({ message: 'This request is not assigned to your faculty account.' });
+  }
 
   const reviewTrail = [...booking.reviewTrail, {
     role: req.user.role,
@@ -422,6 +422,9 @@ router.patch('/:bookingId/resubmit', async (req, res) => {
   if (!canResubmitAsStudent && !canResubmitAsFaculty) {
     return res.status(403).json({ message: 'You cannot resubmit this request in its current state.' });
   }
+  if (booking.requestedBy?.id !== req.user.id) {
+    return res.status(403).json({ message: 'You can only resubmit your own event request.' });
+  }
 
   const venueId = Number(req.body?.venueId || booking.venueId);
   const date = String(req.body?.date || booking.date || '').trim();
@@ -458,6 +461,21 @@ router.patch('/:bookingId/resubmit', async (req, res) => {
   }
   if (!attendanceWindow) {
     return res.status(400).json({ message: 'Attendance window must contain valid start and end times, with end after start.' });
+  }
+
+  if (['student_coordinator', 'faculty_coordinator'].includes(req.user.role)
+    && !req.user.societyIds.some((id) => Number(id) === hostClub)) {
+    return res.status(403).json({ message: 'You can only create events for societies assigned to your account.' });
+  }
+  if (req.user.role === 'faculty_coordinator' && !req.user.department) {
+    return res.status(400).json({ message: 'Your account must have a department before creating an event.' });
+  }
+
+  const assignedFacultyCoordinators = req.user.role === 'student_coordinator'
+    ? await userModel.findFacultyCoordinatorsForStudent(req.user.id)
+    : [{ id: req.user.id, name: req.user.name, email: req.user.email }];
+  if (req.user.role === 'student_coordinator' && assignedFacultyCoordinators.length === 0) {
+    return res.status(400).json({ message: 'No faculty coordinator has granted this account event-approval access.' });
   }
 
   const activeBookings = await venueBookingModel.findAllActiveBookings();
@@ -501,6 +519,9 @@ router.patch('/:bookingId/resubmit', async (req, res) => {
     attendanceStartTime: attendanceWindow.start,
     attendanceEndTime: attendanceWindow.end,
     studentCoordinators,
+    hostDepartment: req.user.role === 'faculty_coordinator' ? req.user.department : booking.hostDepartment,
+    assignedFacultyCoordinator: assignedFacultyCoordinators[0] || {},
+    assignedFacultyCoordinators,
     status,
     currentReviewerRole,
     changeRequest,

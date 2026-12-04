@@ -17,6 +17,7 @@ function formatBooking(row) {
     registrationCount: Number(row.registration_count || 0),
     eventName: row.event_name,
     hostClub: row.host_club,
+    hostDepartment: row.host_department || '',
     clubName: row.club_name,
     photo: row.photo,
     photoFileName: row.photo_file_name,
@@ -25,6 +26,8 @@ function formatBooking(row) {
     studentCoordinators: row.student_coordinators,
     requestedBy: row.requested_by || {},
     assignedFacultyCoordinator: row.assigned_faculty_coordinator || {},
+    assignedFacultyCoordinators: row.assigned_faculty_coordinators
+      || (row.assigned_faculty_coordinator?.id ? [row.assigned_faculty_coordinator] : []),
     status: row.status,
     currentReviewerRole: row.current_reviewer_role,
     changeRequest: row.change_request || {},
@@ -130,6 +133,7 @@ async function createBooking(data) {
     feedbackDeadlineHours = 48,
     eventName,
     hostClub,
+    hostDepartment = '',
     photo = '',
     photoFileName = '',
     description,
@@ -137,6 +141,7 @@ async function createBooking(data) {
     studentCoordinators,
     requestedBy,
     assignedFacultyCoordinator = {},
+    assignedFacultyCoordinators = [],
     status = 'pending_faculty',
     currentReviewerRole = 'faculty_coordinator',
     changeRequest = {},
@@ -148,10 +153,12 @@ async function createBooking(data) {
       venue_id, date, time_slots, event_name, host_club, photo, photo_file_name,
       description, eligibility, student_coordinators,
       capacity, registration_deadline, attendance_start_time, attendance_end_time,
-      feedback_deadline_hours, requested_by, assigned_faculty_coordinator, status,
+      feedback_deadline_hours, requested_by, assigned_faculty_coordinator,
+      assigned_faculty_coordinators, host_department, status,
       current_reviewer_role, change_request, review_trail
     ) VALUES (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+      $18, $19, $20, $21, $22, $23
     ) RETURNING *`,
     [
       venueId,
@@ -171,6 +178,8 @@ async function createBooking(data) {
       feedbackDeadlineHours,
       JSON.stringify(requestedBy),
       JSON.stringify(assignedFacultyCoordinator),
+      JSON.stringify(assignedFacultyCoordinators),
+      hostDepartment,
       status,
       currentReviewerRole,
       JSON.stringify(changeRequest),
@@ -197,6 +206,7 @@ async function updateBooking(id, fields) {
     feedbackDeadlineHours: 'feedback_deadline_hours',
     eventName: 'event_name',
     hostClub: 'host_club',
+    hostDepartment: 'host_department',
     photo: 'photo',
     photoFileName: 'photo_file_name',
     description: 'description',
@@ -204,6 +214,7 @@ async function updateBooking(id, fields) {
     studentCoordinators: 'student_coordinators',
     requestedBy: 'requested_by',
     assignedFacultyCoordinator: 'assigned_faculty_coordinator',
+    assignedFacultyCoordinators: 'assigned_faculty_coordinators',
     status: 'status',
     currentReviewerRole: 'current_reviewer_role',
     changeRequest: 'change_request',
@@ -214,7 +225,14 @@ async function updateBooking(id, fields) {
   for (const [key, val] of Object.entries(fields)) {
     if (map[key]) {
       const col = map[key];
-      const isJson = ['time_slots', 'requested_by', 'assigned_faculty_coordinator', 'change_request', 'review_trail'].includes(col);
+      const isJson = [
+        'time_slots',
+        'requested_by',
+        'assigned_faculty_coordinator',
+        'assigned_faculty_coordinators',
+        'change_request',
+        'review_trail',
+      ].includes(col);
       setClauses.push(`${col} = $${index}`);
       values.push(isJson ? JSON.stringify(val) : val);
       index++;

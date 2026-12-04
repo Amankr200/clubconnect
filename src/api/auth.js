@@ -6,13 +6,13 @@ const API_BASE = import.meta.env.VITE_API_URL || '/api';
  * Returns { token, user } on success.
  * Throws an Error with a user-friendly message on failure.
  */
-export async function loginUser(email, password) {
+export async function loginUser(email, password, role) {
   let res;
   try {
     res = await fetch(`${API_BASE}/auth/login`, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ email, password }),
+      body:    JSON.stringify({ email, password, role }),
     });
   } catch (err) {
     throw new Error('Unable to connect to the authentication server. Please check server status.');

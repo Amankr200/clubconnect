@@ -16,6 +16,7 @@ const USER_ROLES = new Set([
   'principal',
   'dean',
 ]);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // POST /api/admin/society-registrations - Public or logged in user submit new society application
 router.post('/society-registrations', async (req, res) => {
@@ -71,6 +72,8 @@ function getUserPayload(user) {
     department: user.department,
     parent: user.parent,
     societyId: user.societyId,
+    societyIds: user.societyIds,
+    facultyCoordinatorIds: user.facultyCoordinatorIds,
   };
 }
 
@@ -79,7 +82,17 @@ router.get('/users', authorizeUserManagement, async (req, res) => {
   try {
     const users = await userModel.findAllUsers();
     const manageableRoles = getManageableRoles(req.user.role);
-    res.json({ users: users.filter((user) => manageableRoles.has(user.role)).map(getUserPayload) });
+    const managedUsers = users.filter((user) => manageableRoles.has(user.role));
+    const visibleUsers = req.user.role === 'faculty_coordinator'
+      ? managedUsers.filter((user) => user.facultyCoordinatorIds.includes(req.user.id))
+      : managedUsers;
+    const facultyCoordinators = req.user.role === 'faculty_coordinator'
+      ? users.filter((user) => user.id === req.user.id && user.role === 'faculty_coordinator')
+      : users.filter((user) => user.role === 'faculty_coordinator');
+    res.json({
+      users: visibleUsers.map(getUserPayload),
+      facultyCoordinators: facultyCoordinators.map(getUserPayload),
+    });
   } catch (err) {
     console.error('[/api/admin/users GET]', err);
     res.status(500).json({ message: 'Failed to fetch users.' });
@@ -94,7 +107,9 @@ router.patch('/users/:id', authorizeUserManagement, async (req, res) => {
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const role = typeof req.body.role === 'string' ? req.body.role : '';
     const department = typeof req.body.department === 'string' ? req.body.department.trim() : '';
-    const societyId = req.body.societyId ? Number(req.body.societyId) : null;
+    const societyIds = Array.isArray(req.body.societyIds)
+      ? [...new Set(req.body.societyIds.map(Number))]
+      : (req.body.societyId ? [Number(req.body.societyId)] : []);
 
     if (name.length < 2 || name.length > 255) {
       return res.status(400).json({ message: 'Name must be between 2 and 255 characters.' });
@@ -109,16 +124,58 @@ router.patch('/users/:id', authorizeUserManagement, async (req, res) => {
     if (password && password.length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters.' });
     }
-    if (societyId !== null && (!Number.isInteger(societyId) || societyId <= 0)) {
+    if (department.length > 100) {
+      return res.status(400).json({ message: 'Department must be 100 characters or fewer.' });
+    }
+    if (role === 'faculty_coordinator' && !department) {
+      return res.status(400).json({ message: 'Department is required for faculty coordinators.' });
+    }
+    if (societyIds.some((id) => !Number.isInteger(id) || id <= 0)) {
       return res.status(400).json({ message: 'Select a valid society.' });
     }
-    if (societyId !== null && !(await societyModel.findSocietyById(societyId))) {
-      return res.status(400).json({ message: 'Selected society was not found.' });
+    if (['student_coordinator', 'faculty_coordinator'].includes(role) && societyIds.length === 0) {
+      return res.status(400).json({ message: 'Assign at least one society to the coordinator.' });
     }
 
     const existingUser = await userModel.findById(req.params.id);
     if (!existingUser || !manageableRoles.has(existingUser.role)) {
       return res.status(404).json({ message: 'User not found.' });
+    }
+
+    if (req.user.role === 'faculty_coordinator'
+      && !existingUser.facultyCoordinatorIds.includes(req.user.id)) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+    if (existingUser.role === 'faculty_coordinator'
+      && role !== 'faculty_coordinator'
+      && await userModel.hasAssignedStudents(existingUser.id)) {
+      return res.status(409).json({ message: 'Reassign this faculty coordinator\'s students before changing their role.' });
+    }
+
+    const societies = await Promise.all(societyIds.map((id) => societyModel.findSocietyById(id)));
+    if (societies.some((society) => !society)) {
+      return res.status(400).json({ message: 'One or more selected societies were not found.' });
+    }
+    const facultyCoordinatorIds = role === 'student_coordinator'
+      ? (req.user.role === 'faculty_coordinator'
+        ? existingUser.facultyCoordinatorIds
+        : (Array.isArray(req.body.facultyCoordinatorIds)
+          ? [...new Set(req.body.facultyCoordinatorIds.map(String))]
+          : existingUser.facultyCoordinatorIds))
+      : [];
+    if (role === 'student_coordinator' && facultyCoordinatorIds.length === 0) {
+      return res.status(400).json({ message: 'Assign at least one faculty coordinator.' });
+    }
+    if (facultyCoordinatorIds.some((id) => !UUID_PATTERN.test(id))) {
+      return res.status(400).json({ message: 'Select valid faculty coordinators.' });
+    }
+    if (req.user.role === 'faculty_coordinator'
+      && societyIds.some((id) => !req.user.societyIds.some((assignedId) => Number(assignedId) === id))) {
+      return res.status(403).json({ message: 'You can only assign societies within your own scope.' });
+    }
+    const facultyUsers = await userModel.findUsersByIds(facultyCoordinatorIds, 'faculty_coordinator');
+    if (facultyUsers.length !== facultyCoordinatorIds.length) {
+      return res.status(400).json({ message: 'One or more selected faculty coordinators were not found.' });
     }
 
     const passwordHash = password ? await bcrypt.hash(password, 12) : null;
@@ -128,7 +185,8 @@ router.patch('/users/:id', authorizeUserManagement, async (req, res) => {
       passwordHash,
       role,
       department,
-      societyId,
+      societyIds,
+      facultyCoordinatorIds,
     });
     if (!updatedUser) {
       return res.status(404).json({ message: 'User not found.' });
@@ -154,6 +212,14 @@ router.delete('/users/:id', authorizeUserManagement, async (req, res) => {
     if (!existingUser || !getManageableRoles(req.user.role).has(existingUser.role)) {
       return res.status(404).json({ message: 'User not found.' });
     }
+    if (req.user.role === 'faculty_coordinator'
+      && existingUser.facultyCoordinatorIds.length > 1) {
+      return res.status(409).json({ message: 'A shared student coordinator account can only be deleted by an administrator.' });
+    }
+    if (existingUser.role === 'faculty_coordinator'
+      && await userModel.hasAssignedStudents(existingUser.id)) {
+      return res.status(409).json({ message: 'Reassign this faculty coordinator\'s students before deleting this account.' });
+    }
     const deletedUser = await userModel.deleteUser(req.params.id);
     if (!deletedUser) {
       return res.status(404).json({ message: 'User not found.' });
@@ -174,7 +240,9 @@ router.post('/users', authorizeUserManagement, async (req, res) => {
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const role = typeof req.body.role === 'string' ? req.body.role : '';
     const department = typeof req.body.department === 'string' ? req.body.department.trim() : '';
-    const societyId = req.body.societyId ? Number(req.body.societyId) : null;
+    const societyIds = Array.isArray(req.body.societyIds)
+      ? [...new Set(req.body.societyIds.map(Number))]
+      : (req.body.societyId ? [Number(req.body.societyId)] : []);
 
     if (name.length < 2 || name.length > 255) {
       return res.status(400).json({ message: 'Name must be between 2 and 255 characters.' });
@@ -182,22 +250,87 @@ router.post('/users', authorizeUserManagement, async (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ message: 'Enter a valid email address.' });
     }
-    if (password.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters.' });
-    }
     if (!getManageableRoles(req.user.role).has(role)) {
       return res.status(400).json({ message: 'Select a valid role.' });
+    }
+    const existingUser = await userModel.findByEmail(email);
+    if (existingUser && (role !== 'student_coordinator' || existingUser.role !== 'student_coordinator')) {
+      return res.status(409).json({ message: 'An account with this email already exists under a different role.' });
+    }
+    if (!existingUser && password.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters for a new account.' });
     }
     if (department.length > 100) {
       return res.status(400).json({ message: 'Department must be 100 characters or fewer.' });
     }
-    if (societyId !== null && (!Number.isInteger(societyId) || societyId <= 0)) {
+    if (role === 'faculty_coordinator' && !department) {
+      return res.status(400).json({ message: 'Department is required for faculty coordinators.' });
+    }
+    if (societyIds.some((id) => !Number.isInteger(id) || id <= 0)) {
       return res.status(400).json({ message: 'Select a valid society.' });
     }
+    if (['student_coordinator', 'faculty_coordinator'].includes(role) && societyIds.length === 0) {
+      return res.status(400).json({ message: 'Assign at least one society to the coordinator.' });
+    }
 
-    const society = societyId === null ? null : await societyModel.findSocietyById(societyId);
-    if (societyId !== null && !society) {
-      return res.status(400).json({ message: 'Selected society was not found.' });
+    const societies = await Promise.all(societyIds.map((id) => societyModel.findSocietyById(id)));
+    if (societies.some((society) => !society)) {
+      return res.status(400).json({ message: 'One or more selected societies were not found.' });
+    }
+    if (req.user.role === 'faculty_coordinator'
+      && societyIds.some((id) => !req.user.societyIds.some((assignedId) => Number(assignedId) === id))) {
+      return res.status(403).json({ message: 'You can only assign societies within your own scope.' });
+    }
+    const requestedFacultyCoordinatorIds = role === 'student_coordinator'
+      ? (req.user.role === 'faculty_coordinator'
+        ? [req.user.id]
+        : (Array.isArray(req.body.facultyCoordinatorIds)
+          ? [...new Set(req.body.facultyCoordinatorIds.map(String))]
+          : []))
+      : [];
+    const facultyCoordinatorIds = role === 'student_coordinator'
+      ? [...new Set([...(existingUser?.facultyCoordinatorIds || []), ...requestedFacultyCoordinatorIds])]
+      : [];
+    if (role === 'student_coordinator' && facultyCoordinatorIds.length === 0) {
+      return res.status(400).json({ message: 'Assign at least one faculty coordinator.' });
+    }
+    if (facultyCoordinatorIds.some((id) => !UUID_PATTERN.test(id))) {
+      return res.status(400).json({ message: 'Select valid faculty coordinators.' });
+    }
+    const facultyUsers = await userModel.findUsersByIds(facultyCoordinatorIds, 'faculty_coordinator');
+    if (facultyUsers.length !== facultyCoordinatorIds.length) {
+      return res.status(400).json({ message: 'One or more selected faculty coordinators were not found.' });
+    }
+
+    if (existingUser) {
+      const combinedSocietyIds = [...new Set([...existingUser.societyIds, ...societyIds])];
+      const coordinator = await userModel.updateUser(existingUser.id, {
+        name: existingUser.name,
+        email: existingUser.email,
+        passwordHash: null,
+        role: existingUser.role,
+        department: existingUser.department,
+        societyIds: combinedSocietyIds,
+        facultyCoordinatorIds,
+      });
+
+      return res.json({
+        user: {
+          id: coordinator.id,
+          name: coordinator.name,
+          email: coordinator.email,
+          role: coordinator.role,
+          department: coordinator.department,
+          parent: coordinator.parent,
+          societyId: coordinator.societyId,
+          societyIds: coordinator.societyIds,
+          facultyCoordinatorIds: coordinator.facultyCoordinatorIds,
+          societyName: societies[0]?.name || '',
+          societyNames: societies.map((society) => society.name),
+        },
+        reusedExistingUser: true,
+        message: 'Society access was added to the existing student coordinator account. Its password was unchanged.',
+      });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -207,7 +340,8 @@ router.post('/users', authorizeUserManagement, async (req, res) => {
       passwordHash,
       role,
       department,
-      societyId,
+      societyIds,
+      facultyCoordinatorIds,
     });
 
     return res.status(201).json({
@@ -219,7 +353,10 @@ router.post('/users', authorizeUserManagement, async (req, res) => {
         department: coordinator.department,
         parent: coordinator.parent,
         societyId: coordinator.societyId,
-        societyName: society?.name || '',
+        societyIds: coordinator.societyIds,
+        facultyCoordinatorIds: coordinator.facultyCoordinatorIds,
+        societyName: societies[0]?.name || '',
+        societyNames: societies.map((society) => society.name),
       },
       message: 'User account created successfully.',
     });
@@ -228,7 +365,10 @@ router.post('/users', authorizeUserManagement, async (req, res) => {
       return res.status(409).json({ message: 'An account with this email already exists.' });
     }
     console.error('[/api/admin/users POST]', err);
-    return res.status(500).json({ message: 'Failed to create faculty coordinator account.' });
+    return res.status(500).json({
+      message: 'Failed to create user account.',
+      errorCode: typeof err.code === 'string' ? err.code : 'UNKNOWN',
+    });
   }
 });
 

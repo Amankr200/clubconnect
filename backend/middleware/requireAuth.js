@@ -40,6 +40,10 @@ async function requireAuth(req, res, next) {
       name: user.name,
       email: user.email,
       role: user.role,
+      department: user.department || '',
+      societyId: user.societyId || null,
+      societyIds: user.societyIds || (user.societyId ? [user.societyId] : []),
+      facultyCoordinatorIds: user.facultyCoordinatorIds || [],
     };
 
     return next();
