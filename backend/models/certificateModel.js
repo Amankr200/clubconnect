@@ -519,6 +519,37 @@ function formatIssueDate(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function formatCertificateId(eventDate, societyName, eventId, enrollmentNumber, sequence = 1) {
+  const dateMatch = typeof eventDate === 'string'
+    ? eventDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    : null;
+  if (!dateMatch) throw new CertificateError('INVALID_CERTIFICATE_DATA', 'Event date must use YYYY-MM-DD format.');
+  const [, year, month, day] = dateMatch;
+  const monthNumber = Number(month);
+  const dayNumber = Number(day);
+  const daysInMonth = new Date(Date.UTC(Number(year), monthNumber, 0)).getUTCDate();
+  if (Number(year) < 1 || monthNumber < 1 || monthNumber > 12 || dayNumber < 1 || dayNumber > daysInMonth) {
+    throw new CertificateError('INVALID_CERTIFICATE_DATA', 'Event date is invalid.');
+  }
+  const clubName = typeof societyName === 'string'
+    ? societyName.normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^A-Z0-9-]/g, '')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+    : '';
+  if (!clubName || !isUuid(String(eventId)) || !/^\d+$/.test(String(enrollmentNumber))) {
+    throw new CertificateError('INVALID_CERTIFICATE_DATA', 'Event, society, or student details are invalid.');
+  }
+  if (!Number.isSafeInteger(sequence) || sequence < 1) {
+    throw new CertificateError('INVALID_CERTIFICATE_DATA', 'Certificate sequence must be a positive integer.');
+  }
+  const baseId = `bpit/${year}/${month}/${clubName}/${eventId}/${enrollmentNumber}`;
+  return sequence === 1 ? baseId : `${baseId}/${sequence}`;
+}
+
 function makeCertificateValues(row, certificateId, issuedAt = new Date()) {
   const signatory = row.faculty_coordinator || {};
   return {
@@ -583,7 +614,12 @@ async function enqueueEligibleCertificates() {
   for (const row of eligible.rows) {
     const issuedAt = new Date();
     const token = crypto.randomBytes(32).toString('hex');
-    const certificateId = `CC-${token}`;
+    const certificateId = formatCertificateId(
+      row.event_date,
+      row.society_name,
+      row.event_id,
+      row.student_id,
+    );
     const fieldValues = makeCertificateValues(row, certificateId, issuedAt);
     const templateSnapshot = {
       name: row.template_name,
@@ -597,7 +633,7 @@ async function enqueueEligibleCertificates() {
          template_version_id, template_snapshot, field_values, issued_at
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)
-       ON CONFLICT (event_id, student_id) WHERE status <> 'REVOKED' DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [
         certificateId, token, row.event_id, row.student_id, row.society_id,
         row.template_id, JSON.stringify(templateSnapshot), JSON.stringify(fieldValues), issuedAt,
@@ -796,11 +832,38 @@ async function reissue(user, certificateId, reason) {
       'SELECT * FROM certificate_templates WHERE id = $1',
       [previous.template_version_id],
     ).then((result) => result.rows[0]);
+    const contextResult = await client.query(
+      `SELECT event.id AS event_id, event.date AS event_date, event.event_name,
+         society.name AS society_name, student.enrollment_id AS student_id, student.name AS student_name
+       FROM venue_bookings AS event
+       JOIN societies AS society ON society.id = event.host_club
+       JOIN students AS student ON student.enrollment_id = $2
+       WHERE event.id = $1 AND society.id = $3`,
+      [previous.event_id, previous.student_id, previous.society_id],
+    );
+    const context = contextResult.rows[0];
+    if (!context) throw new CertificateError('CERTIFICATE_NOT_FOUND', 'Certificate event or student record not found.');
+    const sequenceResult = await client.query(
+      'SELECT COUNT(*)::integer AS issuance_count FROM certificates WHERE event_id = $1 AND student_id = $2',
+      [previous.event_id, previous.student_id],
+    );
+    const sequence = sequenceResult.rows[0].issuance_count + 1;
     const token = crypto.randomBytes(32).toString('hex');
-    const newCertificateId = `CC-${token}`;
+    const newCertificateId = formatCertificateId(
+      context.event_date,
+      context.society_name,
+      context.event_id,
+      context.student_id,
+      sequence,
+    );
     const issuedAt = new Date();
     const fieldValues = {
       ...previous.field_values,
+      student_name: context.student_name,
+      enrollment_number: String(context.student_id),
+      event_name: context.event_name,
+      society_name: context.society_name,
+      event_date: context.event_date,
       issue_date: formatIssueDate(issuedAt),
       certificate_id: newCertificateId,
     };
@@ -888,4 +951,5 @@ module.exports = {
   retryFailed,
   runCertificateWorker,
   startCertificateWorker,
+  formatCertificateId,
 };
