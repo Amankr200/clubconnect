@@ -205,6 +205,11 @@ async function initDb() {
       'utf8'
     );
     await client.query(certificateMigration);
+    const certificateIdMigration = fs.readFileSync(
+      path.join(__dirname, 'migrations', '008_certificate_id_format.sql'),
+      'utf8'
+    );
+    await client.query(certificateIdMigration);
     console.log('✅ All PostgreSQL database schemas verified');
   } finally {
     client.release();

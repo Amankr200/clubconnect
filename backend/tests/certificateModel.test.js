@@ -56,6 +56,36 @@ test('background validation rejects SVG and mislabeled image bytes', () => {
   );
 });
 
+test('certificate IDs use the event year and zero-padded month with a lowercase prefix', () => {
+  assert.equal(
+    certificateModel.formatCertificateId('2026-02-04', 'Robotics Society', '123e4567-e89b-12d3-a456-426614174000', 12345),
+    'bpit/2026/02/ROBOTICS-SOCIETY/123e4567-e89b-12d3-a456-426614174000/12345',
+  );
+});
+
+test('certificate ID society names are uppercased and unsupported characters are removed', () => {
+  assert.equal(
+    certificateModel.formatCertificateId('2026-11-04', 'Robotics & AI Society!', '123e4567-e89b-12d3-a456-426614174000', 12345),
+    'bpit/2026/11/ROBOTICS-AI-SOCIETY/123e4567-e89b-12d3-a456-426614174000/12345',
+  );
+});
+
+test('certificate IDs stay unique across events, students, and reissue sequences', () => {
+  const firstEvent = certificateModel.formatCertificateId(
+    '2026-02-04', 'Robotics Society', '123e4567-e89b-12d3-a456-426614174000', 12345,
+  );
+  const otherEvent = certificateModel.formatCertificateId(
+    '2026-02-04', 'Robotics Society', '223e4567-e89b-12d3-a456-426614174000', 12345,
+  );
+  const otherStudent = certificateModel.formatCertificateId(
+    '2026-02-04', 'Robotics Society', '123e4567-e89b-12d3-a456-426614174000', 12346,
+  );
+  const reissue = certificateModel.formatCertificateId(
+    '2026-02-04', 'Robotics Society', '123e4567-e89b-12d3-a456-426614174000', 12345, 2,
+  );
+  assert.equal(new Set([firstEvent, otherEvent, otherStudent, reissue]).size, 4);
+});
+
 test('PDF generation embeds the supplied artwork, dynamic fields, and verification QR', async () => {
   const imageBase64 = fs.readFileSync(path.join(__dirname, '../../src/assets/hero.png')).toString('base64');
   const backgroundData = certificateModel.decodeBackground(`data:image/png;base64,${imageBase64}`).data;

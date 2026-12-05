@@ -27,7 +27,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS certificate_templates_one_active_context_idx
 
 CREATE TABLE IF NOT EXISTS certificates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  certificate_id VARCHAR(80) NOT NULL UNIQUE,
+  certificate_id VARCHAR(300) NOT NULL UNIQUE,
   verification_token VARCHAR(96) NOT NULL UNIQUE,
   event_id UUID NOT NULL REFERENCES venue_bookings(id) ON DELETE RESTRICT,
   student_id BIGINT NOT NULL REFERENCES students(enrollment_id) ON DELETE RESTRICT,

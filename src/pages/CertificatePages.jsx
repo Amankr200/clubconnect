@@ -31,7 +31,7 @@ const SAMPLE_VALUES = {
   society_name: 'ACM Society',
   event_date: '20 October 2026',
   issue_date: '11 November 2026',
-  certificate_id: 'CC-PREVIEW-123456',
+  certificate_id: 'bpit/2026/10/ACM-SOCIETY/00000000-0000-0000-0000-000000000000/2026001234',
   signatory_name: 'Dr. Ananya Sharma',
   signatory_designation: 'Faculty Coordinator',
 };
@@ -543,7 +543,7 @@ export function MyCertificatesPage({ token }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${certificate.certificateId}.pdf`;
+      anchor.download = `${certificate.certificateId.replace(/\//g, '-')}.pdf`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
